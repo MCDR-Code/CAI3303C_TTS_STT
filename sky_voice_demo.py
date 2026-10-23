@@ -5,8 +5,10 @@ The full loop a voice assistant like Sky needs:
 
     1. LISTEN   record the question from the microphone (or load a .wav file)
     2. STT      Whisper turns the audio into text and detects the language
-    3. ANSWER   TF-IDF + cosine similarity finds the closest FAQ question
-                (the same similarity idea from Week 6)
+    3. ANSWER   finds the closest FAQ question, by one of two methods:
+                  tfidf      TF-IDF + cosine similarity on exact words (Week 6)
+                  embedding  sentence embeddings + cosine similarity, which
+                             compares meaning and works across languages
     4. TTS      the F5-TTS API from Week 4 turns the answer into speech
     5. SPEAK    play the generated .wav
 
@@ -24,6 +26,8 @@ Credits:
                  (code MIT; pretrained models CC-BY-NC, non-commercial use only)
     TTS server   imv_api.py, provided for the CAI3303C Week 4 exercise
     scikit-learn TfidfVectorizer and cosine_similarity (BSD license)
+    Sentence-Transformers and the paraphrase-multilingual-MiniLM-L12-v2 model
+                 (Reimers and Gurevych; Apache 2.0)
     This script  written for the CAI3303C team project with help from an
                  AI assistant (Claude)
 
@@ -41,6 +45,7 @@ import os
 import re
 import shutil
 import sys
+import threading
 import time
 
 import numpy as np
@@ -51,7 +56,13 @@ from sklearn.metrics.pairwise import cosine_similarity
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE_RATE = 16000          # Whisper expects 16 kHz mono audio
 TTS_URL = os.getenv("TTS_URL", "http://localhost:5000").rstrip("/")
-THRESHOLD = 0.5              # below this score, Sky admits it does not know
+THRESHOLD = 0.5              # TF-IDF: below this score, Sky admits it does not know
+# Which matcher answers: "tfidf" (exact words) or "embedding" (meaning).
+MATCHER = os.getenv("SKY_MATCHER", "tfidf").strip().lower()
+EMBED_MODEL = os.getenv("SKY_EMBED_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2")
+# Embedding scores run higher than TF-IDF scores, so they need their own threshold.
+# evaluate.py reports the best value for our test questions; change it with SKY_EMBED_THRESHOLD.
+EMBED_THRESHOLD = float(os.getenv("SKY_EMBED_THRESHOLD", "0.6"))
 # The demo has no real handoff, so the fallback only points the person to staff.
 FALLBACK_EN = "Sorry, I don't have that answer yet. Please ask a college staff member."
 FALLBACK_ES = "Lo siento, todavía no tengo esa respuesta. Por favor, consulte con una persona del colegio."
@@ -153,22 +164,34 @@ def tokenize(text):
     return [simple_stem(w) for w in words if w not in FILLER]
 
 
+def load_faq(path):
+    """The FAQ, plus one row per rewording: each rewording gets its own vector,
+    like the FAQ case study from Week 6."""
+    with open(path, encoding="utf-8") as f:
+        faq = json.load(f)
+    phrasings, owner = [], []
+    for i, entry in enumerate(faq):
+        for q in entry["questions"]:
+            phrasings.append(q)
+            owner.append(i)
+    return faq, phrasings, owner
+
+
 class FAQMatcher:
-    """Turn questions into TF-IDF vectors and pick the closest one by cosine similarity."""
+    """Turn questions into TF-IDF vectors and pick the closest one by cosine similarity.
+    Only exact words count (after filler words are removed and plurals are folded)."""
 
-    def __init__(self, path):
-        with open(path, encoding="utf-8") as f:
-            self.faq = json.load(f)
+    name = "tfidf"
+    label = "TF-IDF (exact words)"
+
+    def __init__(self, path, threshold=THRESHOLD):
+        self.faq, self.phrasings, self.owner = load_faq(path)
+        self.threshold = threshold
         self.vectorizer = TfidfVectorizer(tokenizer=tokenize, token_pattern=None, lowercase=False)
-        # Each FAQ entry has a few rewordings of the same question, like the
-        # FAQ case study from Week 6. Every rewording gets its own vector.
-        self.phrasings, self.owner = [], []
-        for i, entry in enumerate(self.faq):
-            for q in entry["questions"]:
-                self.phrasings.append(q)
-                self.owner.append(i)
 
-    def best_match(self, question):
+    def best_match(self, question, original=None):
+        """`original` (the question before Whisper's translation) is ignored:
+        TF-IDF only works on the English FAQ words."""
         # The user's question is vectorized together with the FAQ, so words
         # the FAQ has never seen (like "parking") still count and pull the
         # score down, instead of being silently ignored.
@@ -178,8 +201,82 @@ class FAQMatcher:
         return self.faq[self.owner[i]], self.phrasings[i], float(scores[i])
 
 
-def choose_answer(entry, score, lang):
-    if entry is None or score < THRESHOLD:
+class EmbeddingMatcher:
+    """Turn questions into sentence embeddings (vectors that place questions with
+    similar meaning close together) and pick the closest FAQ rewording by cosine
+    similarity. "Who developed you?" and "Who built you?" share no important word,
+    so TF-IDF misses them, but their embeddings are close.
+
+    The model is multilingual, so a spoken Spanish question is compared both as
+    Whisper's English translation and as the original Spanish text, and the better
+    score counts. That helps when Whisper's translation goes wrong."""
+
+    name = "embedding"
+    label = "Embeddings (meaning)"
+
+    def __init__(self, path, threshold=EMBED_THRESHOLD, model_name=EMBED_MODEL, encoder=None):
+        self.faq, self.phrasings, self.owner = load_faq(path)
+        self.threshold = threshold
+        self.model_name = model_name
+        self._encoder = encoder          # tests pass a small fake encoder
+        self._vectors = None
+        self._lock = threading.Lock()
+
+    @property
+    def loaded(self):
+        return self._vectors is not None
+
+    def _encode(self, texts):
+        vectors = np.asarray(self._encoder.encode(list(texts), normalize_embeddings=True), dtype=np.float32)
+        norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+        return vectors / np.where(norms == 0, 1, norms)
+
+    def load(self):
+        """Load the model once (it downloads about 470 MB the first time) and embed the FAQ."""
+        with self._lock:
+            if self._vectors is None:
+                if self._encoder is None:
+                    from sentence_transformers import SentenceTransformer
+                    self._encoder = SentenceTransformer(self.model_name)
+                self._vectors = self._encode(self.phrasings)
+        return self
+
+    def best_match(self, question, original=None):
+        self.load()
+        texts = [question]
+        if original and original.strip() and original.strip() != question.strip():
+            texts.append(original)
+        scores = self._encode(texts) @ self._vectors.T      # cosine similarity: vectors are unit length
+        row, i = np.unravel_index(int(np.argmax(scores)), scores.shape)
+        return self.faq[self.owner[i]], self.phrasings[i], float(scores[row, i])
+
+
+def make_matcher(kind, path, **kwargs):
+    if kind == "embedding":
+        return EmbeddingMatcher(path, **kwargs)
+    if kind == "tfidf":
+        return FAQMatcher(path, **kwargs)
+    raise ValueError(f"Unknown matcher {kind!r}: use 'tfidf' or 'embedding'.")
+
+
+def split_sentences(text, min_chars=40):
+    """Split an answer into sentences for faster playback, joining very short
+    pieces to the next one so F5-TTS never gets a tiny fragment."""
+    pieces = [p.strip() for p in re.split(r"(?<=[.!?])\s+", text.strip()) if p.strip()]
+    parts = []
+    for piece in pieces:
+        if parts and len(parts[-1]) < min_chars:
+            parts[-1] = f"{parts[-1]} {piece}"
+        else:
+            parts.append(piece)
+    if len(parts) > 1 and len(parts[-1]) < min_chars:
+        last = parts.pop()
+        parts[-1] = f"{parts[-1]} {last}"
+    return parts
+
+
+def choose_answer(entry, score, lang, threshold=THRESHOLD):
+    if entry is None or score < threshold:
         return FALLBACK_ES if lang == "es" else FALLBACK_EN
     if lang == "es" and entry.get("answer_es"):
         return entry["answer_es"]
@@ -216,10 +313,12 @@ def main():
                    help="Whisper model size: tiny, base, small, medium, large")
     p.add_argument("--voice", default="default", help="voice name registered in the F5-TTS API")
     p.add_argument("--no-tts", action="store_true", help="skip the speech output step")
+    p.add_argument("--matcher", default=MATCHER, choices=["tfidf", "embedding"],
+                   help="how to find the answer: exact words (tfidf) or meaning (embedding)")
     args = p.parse_args()
 
     timings = {}
-    matcher = FAQMatcher(os.path.join(HERE, "faq.json"))
+    matcher = make_matcher(args.matcher, os.path.join(HERE, "faq.json"))
 
     # Steps 1 + 2: get the question as text
     if args.text:
@@ -242,11 +341,11 @@ def main():
 
     # Step 3: find the answer
     t = time.perf_counter()
-    entry, matched, score = matcher.best_match(english)
-    answer = choose_answer(entry, score, "en")   # English answers only for now
+    entry, matched, score = matcher.best_match(english, original=question)
+    answer = choose_answer(entry, score, "en", matcher.threshold)   # English answers only for now
     timings["find answer"] = time.perf_counter() - t
 
-    print(f"\nClosest FAQ:   {matched}  (cosine similarity {score:.2f}, threshold {THRESHOLD})")
+    print(f"\nClosest FAQ:   {matched}  ({matcher.label}: similarity {score:.2f}, threshold {matcher.threshold})")
     print(f"Sky answers:   {answer}")
 
     # Steps 4 + 5: speak it

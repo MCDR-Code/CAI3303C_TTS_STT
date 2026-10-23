@@ -4,7 +4,9 @@ CAI3303C Natural Language Processing, Fall 2026 — team project demo.
 
 Sky is Miami Dade College's planned virtual concierge (described by Professor Gabb in class). This project is a small working model of Sky's voice loop:
 
-    microphone or recording -> Whisper (speech to text) -> FAQ answer (TF-IDF + cosine similarity) -> F5-TTS (text to speech) -> speaker
+    microphone or recording -> Whisper (speech to text) -> FAQ answer (TF-IDF or embeddings) -> F5-TTS (text to speech, sentence by sentence) -> speaker
+
+It also includes an evaluation (`evaluate.py`) that measures each step on recorded test questions in English, Spanish and Haitian Creole, with and without background noise.
 
 ## What you need
 
@@ -58,7 +60,7 @@ Open PowerShell in the folder where you keep projects and run these steps in ord
 
    It should end with `graphics card in use: True`.
 
-5. **Set up the Sky demo** (adds Whisper and the demo's packages, downloads the Whisper model):
+5. **Set up the Sky demo** (adds Whisper, Sentence-Transformers and the demo's packages, and downloads the Whisper model and the embedding model, about 470 MB):
 
    ```powershell
    cd ..\CAI3303C_TTS_STT
@@ -79,16 +81,61 @@ The TTS window shows **"Loading F5-TTS into memory (once)..."** and then **"F5-T
 
 - **Ask:** type a question in English and press **Ask Sky**, click one of the six topic buttons, press **Record a question** (press again to stop and send), or upload a recording. Spoken and uploaded questions can be in many languages: Whisper writes down what you said and translates it to English to find the answer.
 - **The answer** appears first as text, with **"Behind the answer"**: the closest FAQ question, the similarity score, the language heard and the timings. Below the 0.5 threshold, Sky says it does not know instead of guessing.
-- **The voice:** **F5-TTS (model)** is the default. While it is being made, **Stop, wrong question** cancels it; while it plays, **■ Stop playing** stops it. The line under the answer keeps the time it took (made live by F5-TTS, or played from a saved answer). **Browser voice (not the model)** uses Windows' built-in voice instead; it is instant but it is not F5-TTS.
+- **The voice:** **F5-TTS, sentence by sentence** is the default: Sky starts speaking as soon as the first sentence is ready, while F5-TTS makes the rest. **F5-TTS, whole answer at once** waits for the complete answer, so you can compare the two. While it is being made, **Stop, wrong question** cancels it; while it plays, **■ Stop playing** stops it. The line under the answer keeps the time it took (made live by F5-TTS, or played from a saved answer). **Browser voice (not the model)** uses Windows' built-in voice instead; it is instant but it is not F5-TTS.
 - **Save this answer's voice** keeps the WAV, so the next time that answer comes up it plays instantly. **Clear saved answers** removes them, so F5-TTS makes every answer live again.
 
 Good questions to try: "What is Sky?" (typed), "¿Hablas criollo?" (spoken; Sky understands Spanish and answers in English), and "How much is tuition?" (outside the FAQ, so Sky says it does not know).
 
-## Topic screen (text to speech only)
+## Two ways to find the answer
 
-A simpler page for the topic presentation: type any text (or pick an example) and F5-TTS speaks it, showing how long it took. It always generates live; saved answers are not used. Open it at **http://localhost:5001/topic** while the demo runs, or add `/topic` to the Cloudflare address. The two pages link to each other ("Full prototype →" and "← Topic screen").
+Every question is matched by both methods. One gives the answer; the other is shown under **"Other method, for comparison"**, with its pick, score and whether it made the same decision.
 
-`Start-TTSDemo.ps1` runs a second copy of the app on port 5002 that accepts connections from the network (http://localhost:5002/topic). It is optional: the same page is already on port 5001.
+| Method | How it works | Good at | Weak at |
+| --- | --- | --- | --- |
+| **TF-IDF (exact words)**, the default | Week 6: word counts weighted by rarity, compared by cosine similarity. Threshold 0.5 | Fast, easy to explain, rarely answers a question it shouldn't | Different words with the same meaning: "Who developed you?" shares no word with "Who built you?" |
+| **Embeddings (meaning)** | A multilingual sentence model (`paraphrase-multilingual-MiniLM-L12-v2`) turns each question into a vector; similar meanings are close. Threshold 0.6 to start | Rewordings, and Spanish: it also compares the original Spanish, which helps when Whisper's translation goes wrong | Can pick a related but wrong topic for out-of-scope questions ("Where can I park?" sounds like "Where are you located?"), so its threshold matters |
+
+To let embeddings answer: `.\Start-Demo.ps1 -Matcher embedding`. Run the evaluation first and set the threshold it recommends, for example `$env:SKY_EMBED_THRESHOLD = "0.55"` before starting.
+
+## Sentence by sentence (Sky starts speaking sooner)
+
+F5-TTS makes a whole answer before anything can play, and a longer answer takes longer. In sentence-by-sentence mode the page asks for the first sentence alone, plays it, and gets the next one while the first is playing. The line under the answer shows both times: when Sky started speaking and when all sentences were ready. One-sentence answers and saved answers play whole, as before. **Save this answer's voice** joins the sentences into one WAV.
+
+## Evaluation
+
+`Run-Eval.ps1` measures how well Sky hears, understands and answers. The test questions are in `eval/questions.csv`: 16 English questions worded differently from the FAQ (12 in scope, 4 out of scope), 8 Spanish and 7 Haitian Creole. Out-of-scope questions have topic `none`: the right behavior is to say "I don't know."
+
+1. **Quick check, no audio** (matching only, assumes perfect hearing):
+
+   ```powershell
+   .\Run-Eval.ps1
+   ```
+
+2. **Record the questions.** Each teammate records the list once with their own voice and name. It shows each question; press Enter, read it aloud, and it saves 4 seconds:
+
+   ```powershell
+   .\Run-Eval.ps1 record -Speaker mariela
+   ```
+
+   Ask a Haitian Creole speaker to check and record the Creole lines if possible. Add `-Languages en,es` to skip Creole. The recordings stay in `eval\recordings\` and are not uploaded to GitHub, because they are people's voices.
+
+3. **Run the full test** (Whisper on every recording, at clean, 20, 10, 5 and 0 dB of background noise, both matchers):
+
+   ```powershell
+   .\Run-Eval.ps1 run
+   .\Run-Eval.ps1 run -Tts            # also time F5-TTS: whole answer vs first sentence (start the TTS server first)
+   .\Run-Eval.ps1 run -Noise C:\path\lobby.wav   # use a real background recording instead of mixed voices
+   ```
+
+   The default noise is "babble": other test recordings mixed together, like people talking nearby. `-Noise white` uses hiss. 20 dB is a quiet office; 0 dB means the noise is as loud as the voice.
+
+Results go to `eval\results\<date-time>\`:
+
+- `summary.md`: the tables for the presentation (word error rate and language detection by language and noise level, accuracy of both methods, in scope vs out of scope, the best threshold for each method, the questions they got wrong, time per step, and voice timings)
+- `results.csv`: one row per recording and noise level, to open in Excel
+- `noisy\`: the noisy versions of each recording, so you can play what Whisper heard
+
+The test set is small (31 questions per speaker), so treat the numbers as a first measurement, not a benchmark.
 
 ## Use it from another device (phone, classroom, another computer)
 
@@ -170,8 +217,10 @@ It prints what Whisper heard, the matched FAQ question and score, and the time e
 | File | Purpose |
 | --- | --- |
 | `app.py` | Web server: page, Whisper transcription, FAQ answers, forwards voice requests to the TTS server |
-| `sky_voice_demo.py` | The loop's building blocks, plus the command-line demo |
-| `faq.json` | Six FAQ topics, each with several rewordings, answers in English (Spanish answers are kept for a future Spanish voice model) |
+| `sky_voice_demo.py` | The loop's building blocks (both matchers, sentence splitting), plus the command-line demo |
+| `evaluate.py`, `Run-Eval.ps1` | The evaluation: record test questions, run them with and without noise, write the summary |
+| `eval/questions.csv` | The test questions, with the expected topic for each |
+| `faq.json` | Six FAQ topics (each with a `topic` name and several rewordings), answers in English (Spanish answers are kept for a future Spanish voice model) |
 | `index.html` | The browser page |
 | `Setup-Demo.ps1`, `Start-Demo.ps1`, `Run-CLI.ps1`, `_tts_env.ps1` | Windows scripts |
 | `tests/` | Automated checks (no models needed) |
@@ -185,10 +234,13 @@ It prints what Whisper heard, the matched FAQ question and score, and the time e
 | `SKY_PORT` | `5001` | Port for this demo |
 | `SKY_HOST` | `127.0.0.1` | Only this PC can open the demo. Use `0.0.0.0` to allow other devices on the network |
 | `WHISPER_MODEL` | `base` | Whisper size. Whisper's translation can miss short questions: both `base` and `small` turned "¿Quién te creó?" into "Who do you think?" |
+| `SKY_MATCHER` | `tfidf` | Which method answers: `tfidf` (exact words) or `embedding` (meaning). `Start-Demo.ps1 -Matcher embedding` sets it |
+| `SKY_EMBED_THRESHOLD` | `0.6` | Below this embedding score, Sky says it doesn't know. Use the value the evaluation recommends |
+| `SKY_EMBED_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | The embedding model |
 | `SKY_TTS_ROOT` | `..\CAI3303C_F5-TTS`, or `..\..\TTS` | Location of the TTS project folder |
 
 ## Scope
 
-Six FAQ topics; matching uses TF-IDF with a 0.5 threshold. Spoken non-English questions are translated to English by Whisper for matching, and all answers are in English for now, because the F5-TTS base model was trained on English and Chinese speech only. This is a school prototype, not an official Miami Dade College service, and the FAQ answers are presentation content.
+Six FAQ topics; matching uses TF-IDF (threshold 0.5) or embeddings (threshold 0.6 until the evaluation suggests another value). Spoken non-English questions are translated to English by Whisper for matching, and all answers are in English for now, because the F5-TTS base model was trained on English and Chinese speech only. This is a school prototype, not an official Miami Dade College service, and the FAQ answers are presentation content.
 
 See [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) for credits and licenses.

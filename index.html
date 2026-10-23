@@ -72,6 +72,7 @@
     .translation strong { display:block; margin-bottom:4px; }
     .metadata { border-top:1px solid var(--line); margin-top:22px; padding-top:16px; }
     dl { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:12px 0 0; }
+    dl .wide { grid-column:1 / -1; }
     dt { font-size:11px; color:var(--muted); }
     dd { font-size:13px; font-weight:600; margin:2px 0 0; overflow-wrap:anywhere; }
     .voice-panel { border-top:1px solid var(--line); margin-top:22px; padding-top:18px; }
@@ -139,7 +140,6 @@
     <div class="shell nav">
       <div class="brand"><div class="mark" aria-hidden="true">S</div><div><strong>Sky</strong><small>Miami Dade College · School demo</small></div></div>
       <div class="nav-right">
-        <a href="/topic">← Topic screen (text to speech)</a>
         <div id="connection" class="connection" data-state="checking" role="status"><span class="dot" aria-hidden="true"></span><span id="connectionText">Checking connection…</span></div>
         <a href="/studio">Open voice studio (TTS server) ↗</a>
       </div>
@@ -158,7 +158,7 @@
           <label for="questionInput">Your question</label>
           <textarea id="questionInput" name="text" rows="2" placeholder="What is Sky?" required maxlength="4000" aria-describedby="typingHint"></textarea>
           <div class="options">
-            <div><label for="voice">Voice output</label><select id="voice"><option value="model" selected>F5-TTS (model)</option><option value="browser">Browser voice (not the model)</option></select></div>
+            <div><label for="voice">Voice output</label><select id="voice"><option value="model-quick" selected>F5-TTS, sentence by sentence (starts sooner)</option><option value="model">F5-TTS, whole answer at once</option><option value="browser">Browser voice (not the model)</option></select></div>
           </div>
           <p class="hint" id="typingHint">Type questions in English. Spoken questions can be in many languages. Sky answers in English.</p>
           <p class="warning" id="modelWarning">F5-TTS runs on the server’s graphics card: a new answer takes about 7 seconds.</p>
@@ -194,12 +194,14 @@
           <div class="metadata" aria-label="FAQ match scores and processing timings">
             <span class="label">Behind the answer</span>
             <dl>
+              <div><dt>Answered by</dt><dd id="method">—</dd></div>
               <div><dt>Closest FAQ question</dt><dd id="matched">—</dd></div>
               <div><dt>Language heard</dt><dd id="detectedLanguage">—</dd></div>
               <div><dt>Similarity score (not confidence)</dt><dd id="score">—</dd></div>
               <div><dt>Match threshold</dt><dd id="threshold">—</dd></div>
               <div><dt>Transcription time (server)</dt><dd id="transcribeTime">—</dd></div>
               <div><dt>Answer time (server)</dt><dd id="answerTime">—</dd></div>
+              <div class="wide"><dt>Other method, for comparison</dt><dd id="comparison">—</dd></div>
             </dl>
           </div>
           <div class="voice-panel">
@@ -222,7 +224,7 @@
   <script>
     'use strict';
     const $ = id => document.getElementById(id);
-    const ui = Object.fromEntries(['questionForm','questionInput','voice','askButton','modelWarning','recordButton','recordLabel','audioFile','uploadButton','status','statusText','elapsed','error','answerCard','empty','result','answerBadge','heardQuestion','speakQuestionButton','answerText','translation','englishText','matched','detectedLanguage','score','threshold','transcribeTime','answerTime','voiceStatus','audioPlayer','replayButton','saveVoiceButton','clearSavedButton','cancelVoiceButton','stopPlayButton','healthButton','connection','connectionText','micHint'].map(id => [id, $(id)]));
+    const ui = Object.fromEntries(['questionForm','questionInput','voice','askButton','modelWarning','recordButton','recordLabel','audioFile','uploadButton','status','statusText','elapsed','error','answerCard','empty','result','answerBadge','heardQuestion','speakQuestionButton','answerText','translation','englishText','matched','method','comparison','detectedLanguage','score','threshold','transcribeTime','answerTime','voiceStatus','audioPlayer','replayButton','saveVoiceButton','clearSavedButton','cancelVoiceButton','stopPlayButton','healthButton','connection','connectionText','micHint'].map(id => [id, $(id)]));
     const chips = Array.from(document.querySelectorAll('.chip'));
     const micSupported = window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
     const speechSupported = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
@@ -230,6 +232,7 @@
     let recordingTimeout = null, elapsedTimer = null, audioUrl = null, lastAnswer = null;
     let disposed = false, speechFinish = null, lastWav = null, voiceController = null, voiceCancelled = false;
     let lastOrigin = '', playbackStopped = false, lastTypedQuestion = '';
+    let queue = null;   // sentence-by-sentence playback: { urls, blobs, playing, done, stopped, waiting }
     const requests = new Set();
 
     function updateControls() {
@@ -278,6 +281,8 @@
       ui.audioPlayer.hidden = true;
       ui.stopPlayButton.hidden = true;
       lastOrigin = '';
+      if (queue) { queue.stopped = true; queue.urls.forEach(url => URL.revokeObjectURL(url)); }
+      queue = null;
       if (audioUrl) URL.revokeObjectURL(audioUrl);
       audioUrl = null;
     }
@@ -365,6 +370,8 @@
       ui.translation.hidden = !(typeof data.english === 'string' && data.english.trim());
       ui.englishText.textContent = typeof data.english === 'string' ? data.english : '';
       ui.matched.textContent = typeof data.matched === 'string' ? data.matched : 'Not provided';
+      ui.method.textContent = typeof data.matcher_label === 'string' ? data.matcher_label : 'TF-IDF (exact words)';
+      ui.comparison.textContent = describeComparison(data.comparison);
       const heard = typeof data.spoken_language === 'string' ? data.spoken_language : 'en';
       ui.detectedLanguage.textContent = heard === 'en' ? 'English (en)' : heard === 'es' ? 'Spanish (es)' : heard === 'ht' ? 'Haitian Creole (ht)' : heard;
       ui.score.textContent = numeric(data.score) ? data.score.toFixed(3) : 'Not provided';
@@ -373,6 +380,26 @@
       ui.answerTime.textContent = seconds(data.answer_seconds);
       ui.voiceStatus.textContent = 'Answer ready. Preparing voice…';
       ui.answerCard.setAttribute('aria-busy','false');
+    }
+
+    function describeComparison(c) {
+      if (!c || typeof c !== 'object') return 'Not provided';
+      if (c.status !== 'ready') return `${c.label}: ${c.status === 'loading' ? 'model still loading, try again in a moment' : 'not available on this computer'}`;
+      const pick = c.fallback ? 'would say it doesn’t know' : `would pick “${c.matched}”`;
+      const scoreText = numeric(c.score) ? ` (score ${c.score.toFixed(3)}, threshold ${numeric(c.threshold) ? c.threshold.toFixed(2) : '?'})` : '';
+      return `${c.label} ${pick}${scoreText}. ${c.agrees ? 'Same decision.' : 'Different decision.'}`;
+    }
+
+    // Sentence by sentence: split like sky_voice_demo.split_sentences, joining short pieces.
+    function splitSentences(text, minChars = 40) {
+      const pieces = text.trim().split(/(?<=[.!?])\s+/).map(p => p.trim()).filter(Boolean);
+      const parts = [];
+      for (const piece of pieces) {
+        if (parts.length && parts[parts.length - 1].length < minChars) parts[parts.length - 1] += ' ' + piece;
+        else parts.push(piece);
+      }
+      if (parts.length > 1 && parts[parts.length - 1].length < minChars) { const last = parts.pop(); parts[parts.length - 1] += ' ' + last; }
+      return parts;
     }
 
     async function browserVoice(answer) {
@@ -411,11 +438,92 @@
       ui.voiceStatus.textContent = playbackStopped ? 'Browser voice stopped. You can read the answer again.' : 'Browser voice finished. You can read the answer again.';
     }
 
-    async function outputVoice(target = null, label = '') {
+    // Ask for one voice clip; if the TTS server is still finishing a stopped one (429), wait and retry.
+    async function fetchVoice(text, started) {
+      for (;;) {
+        try {
+          return await request('/tts', {
+            method:'POST', headers:{ 'Content-Type':'application/json' },
+            body:JSON.stringify({ username:'default', text }), audio:true, voice:true
+          }, 600000);
+        } catch (error) {
+          if (voiceCancelled || !/\(429\)/.test(error.message) || performance.now() - started > 120000) throw error;
+          ui.voiceStatus.textContent = 'Waiting for the TTS server to finish the stopped voice, then making this one…';
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      }
+    }
+
+    function playPart(index) {
+      queue.playing = index;
+      queue.waiting = false;
+      audioUrl = queue.urls[index];
+      ui.audioPlayer.src = audioUrl;
+      ui.audioPlayer.hidden = false;
+      ui.audioPlayer.play().catch(() => { ui.voiceStatus.textContent = `${lastOrigin} Press play in the audio controls to listen.`; });
+    }
+
+    // Called when a clip ends: play the next sentence, or wait for it. False = the answer is over.
+    function nextPart() {
+      if (!queue || queue.stopped) return false;
+      if (queue.playing + 1 < queue.urls.length) { playPart(queue.playing + 1); return true; }
+      if (!queue.done) { queue.waiting = true; ui.voiceStatus.textContent = 'Making the next sentence…'; return true; }
+      return false;
+    }
+
+    async function outputVoiceQuick(answer, label) {
+      const parts = splitSentences(answer.answer);
+      if (parts.length < 2) return outputVoice(answer, label, 'model');
+      try {
+        const check = await request('/demo/is_saved', { method:'POST', headers:{ 'Content-Type':'application/json' },
+          body:JSON.stringify({ username:'default', text:answer.answer }) }, 15000);
+        if (check.saved) return outputVoice(answer, label, 'model');   // a saved answer plays whole, instantly
+      } catch { /* the check is optional; make it live */ }
+      const prefix = label ? label + ' ' : '';
+      ui.saveVoiceButton.hidden = true;
+      lastWav = null;
+      ui.voiceStatus.textContent = `Making the first of ${parts.length} sentences. Sky starts speaking as soon as it is ready.`;
+      progress('Getting the first sentence… a new answer takes a few seconds with F5-TTS.');
+      const started = performance.now();
+      voiceCancelled = false;
+      playbackStopped = false;
+      ui.cancelVoiceButton.hidden = false;
+      const mine = queue = { urls:[], blobs:[], playing:-1, done:false, stopped:false, waiting:false };
+      let firstAt = 0;
+      try {
+        for (let i = 0; i < parts.length; i++) {
+          const { blob } = await fetchVoice(parts[i], started);
+          if (disposed || queue !== mine) return;
+          if (!blob.size) throw new Error('F5-TTS returned an empty audio file. Your text answer is still available.');
+          mine.blobs.push(blob);
+          mine.urls.push(URL.createObjectURL(new Blob([blob], { type:'audio/wav' })));
+          if (i === 0) {
+            firstAt = (performance.now() - started) / 1000;
+            lastOrigin = `${prefix}Sentence by sentence: Sky started speaking after ${firstAt.toFixed(1)} s.`;
+            ui.voiceStatus.textContent = `${lastOrigin} Making the rest while it plays…`;
+            endProgress();
+            playPart(0);
+          } else if (mine.waiting && !mine.stopped) {
+            playPart(i);
+          }
+        }
+        mine.done = true;
+      } finally {
+        ui.cancelVoiceButton.hidden = true;
+      }
+      const total = (performance.now() - started) / 1000;
+      lastOrigin = `${prefix}Sentence by sentence: Sky started speaking after ${firstAt.toFixed(1)} s; F5-TTS made all ${parts.length} sentences in ${total.toFixed(1)} s.`;
+      ui.voiceStatus.textContent = ui.audioPlayer.paused && !mine.waiting ? `${lastOrigin} Playback finished.` : `${lastOrigin} Playing now.`;
+      lastWav = { blobs:mine.blobs, text:answer.answer };
+      ui.saveVoiceButton.hidden = false;
+    }
+
+    async function outputVoice(target = null, label = '', mode = ui.voice.value) {
       clearAudio();
       cancelSpeech();
       const answer = target || lastAnswer;
-      if (ui.voice.value === 'browser') { await browserVoice(answer); return; }
+      if (mode === 'browser') { await browserVoice(answer); return; }
+      if (mode === 'model-quick') { await outputVoiceQuick(answer, label); return; }
       ui.saveVoiceButton.hidden = true;
       lastWav = null;
       ui.voiceStatus.textContent = 'Getting the voice. Your text answer is ready above.';
@@ -425,20 +533,7 @@
       ui.cancelVoiceButton.hidden = false;
       let result = null;
       try {
-        for (;;) {
-          try {
-            result = await request('/tts', {
-              method:'POST', headers:{ 'Content-Type':'application/json' },
-              body:JSON.stringify({ username:'default', text:answer.answer }), audio:true, voice:true
-            }, 600000);
-            break;
-          } catch (error) {
-            // 429 = the TTS server is still finishing a voice that was stopped. Wait and try again.
-            if (voiceCancelled || !/\(429\)/.test(error.message) || performance.now() - started > 120000) throw error;
-            ui.voiceStatus.textContent = 'Waiting for the TTS server to finish the stopped voice, then making this one…';
-            await new Promise(resolve => setTimeout(resolve, 2000));
-          }
-        }
+        result = await fetchVoice(answer.answer, started);
       } finally {
         ui.cancelVoiceButton.hidden = true;
       }
@@ -591,7 +686,7 @@
       void sendAudio(file);
     });
     ui.recordButton.addEventListener('click', () => void toggleRecording());
-    ui.voice.addEventListener('change', () => { ui.modelWarning.hidden = ui.voice.value !== 'model'; });
+    ui.voice.addEventListener('change', () => { ui.modelWarning.hidden = !ui.voice.value.startsWith('model'); });
     ui.replayButton.addEventListener('click', async () => {
       if (busy || recorder || acquiringMic || !lastAnswer) return;
       busy = true;
@@ -609,14 +704,19 @@
       showError(new Error('The generated WAV could not be played by this browser. Try generating voice again.'));
       ui.voiceStatus.textContent = 'Audio playback failed. Your text answer is still available.';
     });
-    ui.audioPlayer.addEventListener('play', () => { ui.stopPlayButton.hidden = false; if (lastOrigin) ui.voiceStatus.textContent = `${lastOrigin} Playing now.`; });
+    ui.audioPlayer.addEventListener('play', () => {
+      ui.stopPlayButton.hidden = false;
+      if (lastOrigin) ui.voiceStatus.textContent = queue && !queue.done ? `${lastOrigin} Making the rest while it plays…` : `${lastOrigin} Playing now.`;
+    });
     ui.audioPlayer.addEventListener('pause', () => { if (!ui.audioPlayer.ended) ui.stopPlayButton.hidden = true; });
     ui.audioPlayer.addEventListener('ended', () => {
+      if (nextPart()) return;
       ui.stopPlayButton.hidden = true;
       ui.voiceStatus.textContent = `${lastOrigin ? lastOrigin + ' ' : ''}Playback finished. Use the controls to listen again.`;
     });
     ui.stopPlayButton.addEventListener('click', () => {
       playbackStopped = true;
+      if (queue) queue.stopped = true;
       ui.stopPlayButton.hidden = true;
       if (!ui.audioPlayer.paused) { ui.audioPlayer.pause(); ui.audioPlayer.currentTime = 0; }
       cancelSpeech();
@@ -636,13 +736,14 @@
     });
     ui.cancelVoiceButton.addEventListener('click', () => {
       voiceCancelled = true;
+      if (queue) { queue.stopped = true; ui.audioPlayer.pause(); }
       if (voiceController) voiceController.abort();
     });
     ui.saveVoiceButton.addEventListener('click', async () => {
       if (busy || !lastWav) return;
       clearError();
       const form = new FormData();
-      form.append('file', lastWav.blob, 'answer.wav');
+      (lastWav.blobs || [lastWav.blob]).forEach((blob, i) => form.append('file', blob, `part${i + 1}.wav`));
       form.append('username', 'default');
       form.append('text', lastWav.text);
       try {

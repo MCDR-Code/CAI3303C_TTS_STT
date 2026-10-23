@@ -6,3 +6,6 @@ gen_audio/
 .env
 saved_answers/
 .ffmpeg/
+# Evaluation: voice recordings stay on this computer (they are people's voices); results are regenerated
+eval/recordings/
+eval/results/

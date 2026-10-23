@@ -1,0 +1,32 @@
+id,language,topic,text,english
+en01,en,sky,What exactly are you?,What exactly are you?
+en02,en,sky,Can you introduce yourself?,Can you introduce yourself?
+en03,en,languages,Can you speak Spanish?,Can you speak Spanish?
+en04,en,languages,Do you understand Haitian Creole?,Do you understand Haitian Creole?
+en05,en,listening,How do you turn my voice into words?,How do you turn my voice into words?
+en06,en,listening,What technology lets you listen to me?,What technology lets you listen to me?
+en07,en,voice,How do you produce your voice?,How do you produce your voice?
+en08,en,voice,What makes your voice sound like that?,What makes your voice sound like that?
+en09,en,location,Which campus can I visit you at?,Which campus can I visit you at?
+en10,en,location,Where is your kiosk?,Where is your kiosk?
+en11,en,builders,Who developed you?,Who developed you?
+en12,en,builders,Which students are building you?,Which students are building you?
+en13,en,none,How much is tuition?,How much is tuition?
+en14,en,none,When does the library close?,When does the library close?
+en15,en,none,Where can I park my car?,Where can I park my car?
+en16,en,none,What is the weather like today?,What is the weather like today?
+es01,es,sky,¿Qué es Sky?,What is Sky?
+es02,es,languages,¿Qué idiomas hablas?,What languages do you speak?
+es03,es,listening,¿Cómo entiendes lo que digo?,How do you understand what I say?
+es04,es,voice,¿Cómo hablas?,How do you talk?
+es05,es,location,¿Dónde te puedo encontrar?,Where can I find you?
+es06,es,builders,¿Quién te creó?,Who created you?
+es07,es,none,¿Cuánto cuesta la matrícula?,How much does tuition cost?
+es08,es,none,¿A qué hora cierra la biblioteca?,What time does the library close?
+ht01,ht,sky,Kisa Sky ye?,What is Sky?
+ht02,ht,languages,Ki lang ou pale?,What languages do you speak?
+ht03,ht,listening,Kijan ou konprann sa m di?,How do you understand what I say?
+ht04,ht,voice,Kijan ou fè pale?,How do you talk?
+ht05,ht,location,Ki kote m ka jwenn ou?,Where can I find you?
+ht06,ht,builders,Kiyès ki fè ou?,Who made you?
+ht07,ht,none,Konbyen lekòl la koute?,How much does the school cost?

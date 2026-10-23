@@ -1,5 +1,6 @@
 [
   {
+    "topic": "sky",
     "questions": [
       "What is Sky?",
       "Tell me about Sky",
@@ -9,6 +10,7 @@
     "answer_es": "Soy Sky, la conserje virtual de Miami Dade College. Entiendo muchos idiomas hablados, pero las preguntas escritas solo en inglés. Contesto en inglés o en español."
   },
   {
+    "topic": "languages",
     "questions": [
       "What languages can you speak?",
       "Do you speak Spanish or Creole?",
@@ -22,6 +24,7 @@
     "answer_es": "Cuando usted me habla, entiendo muchos idiomas, incluyendo inglés, español y criollo haitiano. Contesto en inglés o en español, y por ahora mi voz funciona mejor en inglés. Si escribe su pregunta, por favor escríbala en inglés."
   },
   {
+    "topic": "listening",
     "questions": [
       "How do you understand what I say?",
       "How do you hear me?",
@@ -33,6 +36,7 @@
     "answer_es": "Un modelo llamado Whisper convierte su voz en texto. Luego comparo su pregunta con las preguntas que conozco y escojo la más parecida."
   },
   {
+    "topic": "voice",
     "questions": [
       "How do you talk?",
       "How does your voice work?",
@@ -42,6 +46,7 @@
     "answer_es": "Un modelo de texto a voz llamado F cinco TTS convierte mi respuesta en audio, usando una muestra corta de una voz de referencia."
   },
   {
+    "topic": "location",
     "questions": [
       "Where can I find you?",
       "Where are you located?",
@@ -52,6 +57,7 @@
     "answer_es": "El plan es tener a Sky en los centros de inteligencia artificial de los campus North, Kendall y Wolfson, y más adelante en la aplicación del colegio."
   },
   {
+    "topic": "builders",
     "questions": [
       "Who built you?",
       "Who made you?",
