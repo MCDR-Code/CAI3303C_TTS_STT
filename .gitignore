@@ -9,3 +9,5 @@ saved_answers/
 # Evaluation: voice recordings stay on this computer (they are people's voices); results are regenerated
 eval/recordings/
 eval/results/
+# Phone app: the access key stays on this computer
+.phone_key

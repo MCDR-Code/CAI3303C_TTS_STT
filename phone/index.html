@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#135da4">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sky">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/phone/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/phone/icons/apple-touch-icon.png">
+  <title>Sky</title>
+  <style>
+    :root { --ink:#183044; --muted:#526878; --blue:#135da4; --blue-dark:#0c4b88; --sky:#edf5fc; --line:#dce6ed;
+            --paper:#fff; --wash:#f3f7fa; --green:#15725c; --amber:#8a5a12; --red:#a12d38;
+            --bar:64px; --safe-b:env(safe-area-inset-bottom, 0px); --safe-t:env(safe-area-inset-top, 0px); }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html,body { height:100%; }
+    body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--wash);
+           overscroll-behavior-y:none; }
+    button,input,textarea,select { font:inherit; color:inherit; }
+    button { cursor:pointer; border:1px solid var(--line); background:var(--paper); border-radius:12px; padding:10px 14px; font-weight:600; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    :focus-visible { outline:3px solid #39a1d7; outline-offset:2px; }
+    a { color:var(--blue); }
+    [hidden] { display:none !important; }
+
+    /* ---------- header */
+    header { position:sticky; top:0; z-index:5; background:var(--paper); border-bottom:1px solid var(--line);
+             padding:calc(var(--safe-t) + 10px) 16px 10px; display:flex; align-items:center; gap:12px; }
+    .mark { width:36px; height:36px; border-radius:11px; background:var(--blue); color:#fff; display:grid; place-items:center; font-weight:800; font-size:20px; flex:none; }
+    .brand { flex:1; min-width:0; }
+    .brand strong { display:block; font-size:18px; letter-spacing:-.3px; line-height:1.2; }
+    .brand small { display:block; color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .icon-btn { width:40px; height:40px; padding:0; display:grid; place-items:center; border-radius:12px; flex:none; }
+    .icon-btn svg { width:20px; height:20px; }
+    .dot { width:9px; height:9px; border-radius:50%; background:#8696a3; }
+    .dot[data-state="ok"] { background:var(--green); } .dot[data-state="warn"] { background:#d49a2a; } .dot[data-state="down"] { background:var(--red); }
+
+    /* ---------- panels */
+    main { padding:0 16px calc(var(--bar) + var(--safe-b) + 96px); max-width:640px; margin:auto; }
+    .panel[data-tab="translate"] { padding-bottom:calc(var(--bar) + var(--safe-b)); }
+    h2 { font-size:22px; letter-spacing:-.4px; margin:20px 0 4px; }
+    .lead { color:var(--muted); font-size:14px; margin:0 0 14px; }
+    .chips { display:flex; flex-wrap:wrap; gap:8px; }
+    .chip { font-size:14px; font-weight:500; border-radius:999px; padding:8px 13px; background:var(--paper); }
+    .card { background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:14px 16px; margin:12px 0; box-shadow:0 4px 18px #193c570d; }
+
+    /* ---------- conversation */
+    .thread { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
+    .thread > * { scroll-margin-bottom:calc(var(--bar) + var(--safe-b) + 90px); }
+    .you { align-self:flex-end; max-width:86%; background:var(--blue); color:#fff; border-radius:18px 18px 4px 18px; padding:10px 14px; }
+    .you small { display:block; opacity:.85; font-size:12px; margin-top:4px; }
+    .sky { align-self:flex-start; max-width:94%; background:var(--paper); border:1px solid var(--line); border-radius:18px 18px 18px 4px; padding:12px 14px; }
+    .badge { display:inline-block; font-size:11px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; padding:3px 8px; border-radius:999px; margin-bottom:6px; }
+    .badge.faq { background:#e6f4ef; color:var(--green); } .badge.website { background:var(--sky); color:var(--blue); } .badge.none { background:#fff4e3; color:var(--amber); }
+    .sky p { margin:0; }
+    .sky p.english { margin-top:8px; padding-top:8px; border-top:1px dashed var(--line); color:var(--muted); font-size:14px; }
+    .sources { margin:10px 0 0; padding:10px 0 0; border-top:1px solid var(--line); font-size:13px; }
+    .sources b { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; font-weight:600; }
+    .sources a { display:block; padding:4px 0; overflow-wrap:anywhere; }
+    .sources a span { color:var(--muted); font-size:12px; }
+    .meta { margin-top:8px; font-size:12px; color:var(--muted); }
+    .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .small { font-size:13px; padding:6px 12px; border-radius:999px; }
+    .play { background:var(--sky); border-color:#c9def0; color:var(--blue); }
+    .thinking { color:var(--muted); font-style:italic; }
+
+    /* ---------- composer */
+    .composer { position:fixed; left:0; right:0; bottom:calc(var(--bar) + var(--safe-b)); z-index:4; background:linear-gradient(transparent, var(--wash) 28%);
+                padding:18px 12px 10px; }
+    .composer form { max-width:640px; margin:auto; display:flex; gap:8px; align-items:center; }
+    .composer input { flex:1; min-width:0; border:1px solid #bacbd8; border-radius:999px; padding:12px 16px; background:var(--paper); font-size:16px; }
+    .send { border-radius:999px; background:var(--blue); color:#fff; border-color:var(--blue); padding:12px 16px; }
+    .mic { width:52px; height:52px; padding:0; border-radius:50%; display:grid; place-items:center; flex:none; background:var(--blue); border-color:var(--blue); color:#fff; }
+    .mic svg { width:24px; height:24px; }
+    .mic.big { width:96px; height:96px; margin:8px auto; } .mic.big svg { width:40px; height:40px; }
+    .mic[aria-pressed="true"] { background:var(--red); border-color:var(--red); animation:pulse 1.2s infinite; }
+    @keyframes pulse { 0% { box-shadow:0 0 0 0 #a12d3866; } 70% { box-shadow:0 0 0 16px #a12d3800; } 100% { box-shadow:0 0 0 0 #a12d3800; } }
+    .mic-label { text-align:center; color:var(--muted); font-size:14px; margin:0 0 6px; min-height:21px; }
+
+    /* ---------- status strip */
+    .status { position:fixed; left:12px; right:12px; top:calc(var(--safe-t) + 66px); z-index:6; max-width:616px; margin:auto;
+              background:var(--ink); color:#fff; border-radius:14px; padding:10px 14px; font-size:14px; display:flex; gap:10px; align-items:center;
+              box-shadow:0 10px 30px #0003; }
+    .status span { flex:1; }
+    .status button { background:transparent; color:#fff; border-color:#ffffff55; padding:4px 10px; font-size:13px; }
+    .error { background:#fff0f1; border:1px solid #e2a7ac; color:var(--red); border-radius:12px; padding:10px 12px; font-size:14px; margin:12px 0; }
+
+    /* ---------- translate */
+    .segmented { display:grid; grid-template-columns:1fr 1fr; background:#e4edf3; border-radius:12px; padding:4px; margin:18px 0 6px; }
+    .segmented button { border:0; background:transparent; border-radius:9px; padding:9px; font-size:15px; }
+    .segmented button[aria-selected="true"] { background:var(--paper); box-shadow:0 1px 4px #0002; color:var(--blue); }
+    .langs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0; }
+    .langs button[aria-pressed="true"] { background:var(--sky); border-color:var(--blue); color:var(--blue); }
+    textarea { width:100%; min-height:96px; resize:vertical; border:1px solid #bacbd8; border-radius:14px; padding:12px; background:var(--paper); font-size:16px; }
+    .or { text-align:center; color:var(--muted); font-size:13px; margin:12px 0 4px; }
+    .result .label { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.5px; margin:8px 0 2px; }
+    .result .label:first-child { margin-top:0; }
+    .result .big { font-size:19px; line-height:1.45; }
+    .primary { background:var(--blue); color:#fff; border-color:var(--blue); width:100%; padding:12px; margin-top:8px; }
+
+    /* ---------- tab bar */
+    nav.tabs { position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--paper); border-top:1px solid var(--line);
+               display:grid; grid-template-columns:1fr 1fr; padding-bottom:var(--safe-b); }
+    nav.tabs button { border:0; border-radius:0; background:transparent; height:var(--bar); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:12px; color:var(--muted); }
+    nav.tabs svg { width:24px; height:24px; }
+    nav.tabs button[aria-selected="true"] { color:var(--blue); }
+
+    /* ---------- sheets */
+    dialog { border:0; border-radius:20px 20px 0 0; padding:20px 18px calc(18px + var(--safe-b)); width:100%; max-width:640px; margin:auto auto 0; max-height:85vh; }
+    dialog::backdrop { background:#0b1c2a80; }
+    dialog h3 { margin:0 0 10px; font-size:19px; }
+    .opt { display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--line); }
+    .opt input { margin-top:4px; width:18px; height:18px; }
+    .opt small { display:block; color:var(--muted); font-size:13px; }
+    dl.stat { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; font-size:14px; margin:0; }
+    dl.stat dt { color:var(--muted); } dl.stat dd { margin:0; }
+    .install { background:var(--sky); border:1px solid #c9def0; border-radius:14px; padding:10px 12px; font-size:14px; margin:14px 0 0; display:flex; gap:10px; align-items:center; }
+    .install span { flex:1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="mark" aria-hidden="true">S</div>
+    <div class="brand"><strong>Sky</strong><small id="subtitle">Miami Dade College virtual concierge</small></div>
+    <button class="icon-btn" id="statusButton" aria-label="Server status"><span class="dot" id="dot"></span></button>
+    <button class="icon-btn" id="settingsButton" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+    </button>
+  </header>
+
+  <div class="status" id="status" role="status" hidden><span id="statusText"></span><button id="stopButton" hidden>Stop</button></div>
+
+  <main>
+    <!-- ================= Ask Sky ================= -->
+    <section class="panel" data-tab="ask" id="askPanel">
+      <div id="askIntro">
+        <h2>Ask Sky</h2>
+        <p class="lead">Talk or type. Sky answers from its FAQ, or from the MDC website when the FAQ doesn't cover it. Speak Spanish or Haitian Creole and Sky answers in that language.</p>
+        <div class="chips">
+          <button class="chip" data-ask="What is Sky?">What is Sky?</button>
+          <button class="chip" data-ask="What languages can you speak?">What languages can you speak?</button>
+          <button class="chip" data-ask="How do I apply to Miami Dade College?">How do I apply to MDC?</button>
+          <button class="chip" data-ask="Where is the Kendall Campus?">Where is the Kendall Campus?</button>
+          <button class="chip" data-ask="How do I get a parking permit?">Parking permit</button>
+        </div>
+        <div class="install" id="installHint" hidden><span id="installText"></span><button class="small" id="installButton" hidden>Install</button></div>
+      </div>
+      <div class="error" id="askError" hidden></div>
+      <div class="thread" id="thread" aria-live="polite"></div>
+    </section>
+
+    <!-- ================= Translate ================= -->
+    <section class="panel" data-tab="translate" id="translatePanel" hidden>
+      <div class="segmented" role="tablist" aria-label="Direction">
+        <button role="tab" id="dirIn" aria-selected="true">Into English</button>
+        <button role="tab" id="dirOut" aria-selected="false">Out of English</button>
+      </div>
+
+      <div id="inPane">
+        <p class="lead">Speak in any language. Whisper writes down what you said and translates it into English.</p>
+        <button class="mic big" id="inMic" aria-pressed="false" aria-label="Record speech to translate into English">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <p class="mic-label" id="inMicLabel">Tap and speak</p>
+        <div class="error" id="inError" hidden></div>
+        <div id="inResults"></div>
+      </div>
+
+      <div id="outPane" hidden>
+        <p class="lead">Type or say something in English. Sky translates it with NLLB and reads it with a Spanish or Haitian Creole voice.</p>
+        <div class="langs" role="group" aria-label="Translate into">
+          <button data-lang="es" aria-pressed="true">Español</button>
+          <button data-lang="ht" aria-pressed="false">Kreyòl ayisyen</button>
+        </div>
+        <form id="outForm">
+          <textarea id="outText" maxlength="2000" placeholder="Type in English…" aria-label="English text"></textarea>
+          <button class="primary" id="outButton" type="submit">Translate</button>
+        </form>
+        <p class="or">or say it in English</p>
+        <button class="mic big" id="outMic" aria-pressed="false" aria-label="Record English to translate">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <p class="mic-label" id="outMicLabel">Tap and speak English</p>
+        <div class="error" id="outError" hidden></div>
+        <div id="outResults"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="composer" id="composer">
+    <form id="askForm">
+      <input id="askInput" maxlength="2000" autocomplete="off" enterkeyhint="send" placeholder="Ask Sky…" aria-label="Your question">
+      <button class="send" id="sendButton" type="submit" hidden>Send</button>
+      <button class="mic" id="askMic" type="button" aria-pressed="false" aria-label="Record a question">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+    </form>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="Sky">
+    <button role="tab" id="tabAsk" aria-selected="true" data-target="ask">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>Ask Sky</button>
+    <button role="tab" id="tabTranslate" aria-selected="false" data-target="translate">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h10M8 3v2M5 5c1 4 4 7 7 8M11 5c-1 4-4 7-7 8M13 21l4-10 4 10M14.5 17.5h5"/></svg>Translate</button>
+  </nav>
+
+  <dialog id="settings">
+    <h3>Voice</h3>
+    <label class="opt"><input type="radio" name="voice" value="server" checked><span>Sky's voices<small>English: F5-TTS, sentence by sentence. Spanish and Creole: MMS voices on the server.</small></span></label>
+    <label class="opt"><input type="radio" name="voice" value="phone"><span>This phone's voice<small>Instant, but it is not Sky's model. Creole may not be available.</small></span></label>
+    <label class="opt"><input type="radio" name="voice" value="off"><span>No voice<small>Text only.</small></span></label>
+    <h3 style="margin-top:18px">Sky answers in</h3>
+    <label class="opt"><input type="radio" name="reply" value="auto" checked><span>The language I speak<small>Spanish or Haitian Creole when you speak them; English for everything else and for typing.</small></span></label>
+    <label class="opt"><input type="radio" name="reply" value="en"><span>English</span></label>
+    <label class="opt"><input type="radio" name="reply" value="es"><span>Español<small>Always, even for typed questions.</small></span></label>
+    <label class="opt"><input type="radio" name="reply" value="ht"><span>Kreyòl ayisyen<small>Always, even for typed questions.</small></span></label>
+    <div class="row"><button id="unloadButton" class="small">Free translation memory now</button><button class="small" id="closeSettings">Done</button></div>
+  </dialog>
+
+  <dialog id="statusSheet">
+    <h3>Sky server on CLOCKTOWER</h3>
+    <dl class="stat" id="statusList"><dt>Server</dt><dd>Checking…</dd></dl>
+    <div class="row"><button class="small" id="refreshStatus">Refresh</button><button class="small" id="closeStatus">Done</button></div>
+  </dialog>
+
+  <audio id="player" playsinline preload="auto"></audio>
+
+  <script>
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const MAX_RECORD_SECONDS = 30;
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+
+    // ------------------------------------------------------------ access key
+    // The link Start-Phone.ps1 prints ends in ?key=...; keep it so every request carries it.
+    const params = new URLSearchParams(location.search);
+    let accessKey = '';
+    try { if (params.get('key')) localStorage.setItem('skyKey', params.get('key')); accessKey = localStorage.getItem('skyKey') || ''; } catch { accessKey = params.get('key') || ''; }
+
+    const store = {
+      get(name, fallback) { try { return localStorage.getItem(name) ?? fallback; } catch { return fallback; } },
+      set(name, value) { try { localStorage.setItem(name, value); } catch { /* private mode */ } },
+    };
+
+    // ------------------------------------------------------------ requests
+    let current = null;    // AbortController of the running job, for the Stop button
+    async function api(path, { json, form, audio, timeout = 300000 } = {}) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort('timeout'), timeout);
+      if (current) current.signal.addEventListener('abort', () => controller.abort('stopped'), { once:true });
+      const headers = accessKey ? { 'X-Sky-Key': accessKey } : {};
+      const options = { method: json || form ? 'POST' : 'GET', headers, signal: controller.signal, credentials: 'same-origin' };
+      if (json) { headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(json); }
+      if (form) options.body = form;
+      try {
+        const response = await fetch(path, options);
+        if (!response.ok) {
+          let message = `${response.status} ${response.statusText}`;
+          try { const data = await response.json(); message = data.error || message; } catch { /* not JSON */ }
+          if (response.status === 401) message = 'This server needs its access key. Open the link Start-Phone.ps1 printed on the computer.';
+          if (response.status === 502 || response.status === 530) message = 'The Sky server on CLOCKTOWER is not reachable. Check that Start-Phone.ps1 is still running.';
+          throw new Error(message);
+        }
+        return audio ? await response.blob() : await response.json();
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error(controller.signal.reason === 'timeout' ? 'The server took too long. Try again.' : 'Stopped.');
+        if (error instanceof TypeError) throw new Error('Cannot reach the Sky server. Check your connection and that the tunnel is running.');
+        throw error;
+      } finally { clearTimeout(timer); }
+    }
+
+    // ------------------------------------------------------------ progress strip
+    let ticker = null;
+    function busy(message, stoppable = false) {
+      clearInterval(ticker);
+      const started = performance.now();
+      const draw = () => { $('statusText').textContent = `${message} ${Math.floor((performance.now() - started) / 1000)} s`; };
+      draw(); ticker = setInterval(draw, 1000);
+      $('stopButton').hidden = !stoppable;
+      $('status').hidden = false;
+    }
+    function idle() { clearInterval(ticker); $('status').hidden = true; }
+    function showError(id, error) { const box = $(id); box.textContent = error?.message || String(error); box.hidden = false; }
+    function clearError(id) { $(id).hidden = true; }
+
+    // ------------------------------------------------------------ audio output
+    const player = $('player');
+    let unlocked = false;
+    // Phones only let a page play sound after a tap; play a silent clip on the first tap.
+    function unlockAudio() {
+      if (unlocked) return;
+      unlocked = true;
+      player.src = SILENT_WAV;
+      player.play().catch(() => { unlocked = false; });
+      if ('speechSynthesis' in window) window.speechSynthesis.getVoices();
+    }
+    document.addEventListener('pointerdown', unlockAudio, { capture:true });
+
+    let playback = null;      // { stopped, urls }
+    function stopPlayback() {
+      if (playback) { playback.stopped = true; playback.finish?.(); playback.urls.forEach(u => URL.revokeObjectURL(u)); }
+      playback = null;
+      player.pause();
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    }
+
+    function playBlob(blob, job) {
+      return new Promise(resolve => {
+        if (job.stopped) return resolve();
+        const url = URL.createObjectURL(blob);
+        job.urls.push(url);
+        player.onended = player.onerror = () => resolve();
+        job.finish = resolve;
+        player.src = url;
+        player.play().catch(() => resolve());
+      });
+    }
+
+    // Fetch clips one after another and play each as soon as it arrives.
+    async function playClips(fetchers, label) {
+      stopPlayback();
+      const job = playback = { stopped:false, urls:[] };
+      const blobs = fetchers.map(() => null);
+      let playing = Promise.resolve();
+      busy(label, true);
+      try {
+        for (let i = 0; i < fetchers.length; i++) {
+          if (job.stopped) break;
+          blobs[i] = await fetchers[i]();
+          if (i === 0) idle();
+          const blob = blobs[i];
+          playing = playing.then(() => playBlob(blob, job));
+        }
+        await playing;
+      } finally { if (playback === job) { idle(); } }
+    }
+
+    function splitSentences(text, minChars = 40) {
+      const pieces = text.trim().split(/(?<=[.!?])\s+/).map(p => p.trim()).filter(Boolean);
+      const parts = [];
+      for (const piece of pieces) {
+        if (parts.length && parts[parts.length - 1].length < minChars) parts[parts.length - 1] += ' ' + piece;
+        else parts.push(piece);
+      }
+      if (parts.length > 1 && parts[parts.length - 1].length < minChars) { const last = parts.pop(); parts[parts.length - 1] += ' ' + last; }
+      return parts;
+    }
+
+    function phoneVoice(text, lang) {
+      return new Promise(resolve => {
+        if (!('speechSynthesis' in window)) return resolve(false);
+        stopPlayback();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = lang === 'es' ? 'es-US' : lang === 'ht' ? 'ht-HT' : 'en-US';
+        const voices = window.speechSynthesis.getVoices();
+        const match = voices.find(v => v.lang.toLowerCase().startsWith(lang));
+        if (match) u.voice = match; else if (lang === 'ht') return resolve(false);
+        u.onend = u.onerror = () => resolve(true);
+        window.speechSynthesis.speak(u);
+      });
+    }
+
+    const voiceMode = () => store.get('skyVoice', 'server');
+    const replyMode = () => store.get('skyReply', 'auto');
+    const speakAnswer = data => data.answer_language && data.answer_language !== 'en'
+      ? speakTranslation(data.answer, data.answer_language) : speakEnglish(data.answer);
+
+    // English: F5-TTS through the Sky server, sentence by sentence (a saved answer plays whole).
+    async function speakEnglish(text) {
+      const mode = voiceMode();
+      if (mode === 'off') return;
+      if (mode === 'phone') { await phoneVoice(text, 'en'); return; }
+      const tts = sentence => () => api('/tts', { json:{ username:'default', text:sentence }, audio:true, timeout:600000 });
+      let parts = splitSentences(text);
+      try {
+        const saved = await api('/demo/is_saved', { json:{ username:'default', text }, timeout:10000 });
+        if (saved.saved) parts = [text];
+      } catch { /* optional check */ }
+      await playClips(parts.map(tts), 'Sky is getting ready to speak…');
+    }
+
+    // Spanish / Creole: the MMS voice on the server (loaded the first time).
+    async function speakTranslation(text, lang) {
+      const mode = voiceMode();
+      if (mode === 'off') return;
+      if (mode === 'phone' && await phoneVoice(text, lang)) return;
+      await playClips([() => api('/phone/speak', { json:{ text, target:lang }, audio:true })],
+                      'Reading it aloud (the first time loads the voice)…');
+    }
+
+    // ------------------------------------------------------------ recording
+    const micSupported = window.isSecureContext && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
+    let recording = null;   // { recorder, stream, button, label, timer, resolve }
+    function pickType() {
+      for (const type of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus']) {
+        if (MediaRecorder.isTypeSupported?.(type)) return type;
+      }
+      return '';
+    }
+    function extensionFor(type) { return type.includes('mp4') ? '.m4a' : type.includes('ogg') ? '.ogg' : '.webm'; }
+
+    // Tap to start, tap again to stop. Resolves with a File (or null if cancelled).
+    async function toggleRecord(button, labelEl, idleText) {
+      if (recording) { if (recording.button === button) recording.recorder.stop(); return null; }
+      if (!micSupported) throw new Error('The microphone needs the https tunnel address (it is blocked on plain http). You can still type.');
+      stopPlayback();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } });
+      const type = pickType();
+      const recorder = new MediaRecorder(stream, type ? { mimeType:type } : undefined);
+      const chunks = [];
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      const started = performance.now();
+      return await new Promise((resolve, reject) => {
+        recording = { recorder, stream, button };
+        button.setAttribute('aria-pressed', 'true');
+        const tick = () => { const s = Math.floor((performance.now() - started) / 1000); if (labelEl) labelEl.textContent = `Listening… ${s} s · tap to send`; };
+        tick();
+        const timer = setInterval(() => { tick(); if (performance.now() - started > MAX_RECORD_SECONDS * 1000) recorder.stop(); }, 250);
+        recorder.onerror = e => reject(e.error || new Error('Recording failed.'));
+        recorder.onstop = () => {
+          clearInterval(timer);
+          stream.getTracks().forEach(t => t.stop());
+          button.setAttribute('aria-pressed', 'false');
+          if (labelEl) labelEl.textContent = idleText;
+          recording = null;
+          const usedType = recorder.mimeType || type || 'audio/webm';
+          const blob = new Blob(chunks, { type:usedType });
+          if (performance.now() - started < 500 || !blob.size) return resolve(null);
+          resolve(new File([blob], 'speech' + extensionFor(usedType), { type:usedType }));
+        };
+        recorder.start();
+      });
+    }
+
+    function audioForm(file, extra = {}) {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      for (const [k, v] of Object.entries(extra)) form.append(k, v);
+      return form;
+    }
+
+    // ------------------------------------------------------------ Ask Sky
+    let asking = false;
+    function el(tag, className, text) { const e = document.createElement(tag); if (className) e.className = className; if (text != null) e.textContent = text; return e; }
+
+    function addQuestion(text, note) {
+      $('askIntro').hidden = true;
+      const bubble = el('div', 'you', text);
+      if (note) bubble.append(el('small', '', note));
+      $('thread').append(bubble);
+      return bubble;
+    }
+
+    function addThinking(text) {
+      const bubble = el('div', 'sky');
+      bubble.append(el('p', 'thinking', text));
+      $('thread').append(bubble);
+      bubble.scrollIntoView({ behavior:'smooth', block:'end' });
+      return bubble;
+    }
+
+    function fillAnswer(bubble, data) {
+      bubble.replaceChildren();
+      const kind = data.source;
+      bubble.append(el('span', `badge ${kind}`, kind === 'faq' ? 'Sky FAQ' : kind === 'website' ? 'MDC website' : "Don't know"));
+      bubble.append(el('p', '', data.answer));
+      if (data.answer_language && data.answer_language !== 'en') {
+        const english = el('p', 'english', `In English: ${data.answer_english}`);
+        english.lang = 'en';
+        bubble.lastChild.lang = data.answer_language;
+        bubble.append(english);
+      }
+      const links = (data.sources || []).filter(s => /^https?:\/\//i.test(s.url));
+      if (links.length) {
+        const box = el('div', 'sources');
+        box.append(el('b', '', kind === 'website' ? 'Sources' : 'Related pages'));
+        for (const s of links) {
+          const a = el('a'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener';
+          a.append(document.createTextNode(s.title || s.url));
+          a.append(el('span', '', ` · ${new URL(s.url).hostname.replace(/^www\./, '')} · score ${Number(s.score).toFixed(2)}`));
+          box.append(a);
+        }
+        bubble.append(box);
+      }
+      const bits = [];
+      if (kind === 'faq') bits.push(`FAQ match “${data.faq.matched}” (${data.faq.score.toFixed(2)})`);
+      else if (data.website?.top_score != null) bits.push(`best page score ${data.website.top_score.toFixed(2)} (needs ${data.website.threshold.toFixed(2)})`);
+      if (kind === 'none' && data.website?.reason && !data.website.reason.startsWith('closest page')) bits.push(data.website.reason);
+      if (data.transcribe_seconds != null) bits.push(`heard in ${data.transcribe_seconds.toFixed(1)} s`);
+      if (data.translated_by) bits.push(`${data.answer_language_name} by ${data.translated_by}`);
+      if (data.translation_error) bits.push(data.translation_error);
+      bits.push(`answered in ${data.answer_seconds.toFixed(1)} s`);
+      bubble.append(el('div', 'meta', bits.join(' · ')));
+      const row = el('div', 'row');
+      const again = el('button', 'small play', '▶ Play');
+      again.addEventListener('click', () => speakAnswer(data).catch(e => showError('askError', e)));
+      row.append(again);
+      bubble.append(row);
+      bubble.scrollIntoView({ behavior:'smooth', block:'end' });
+    }
+
+    async function ask(textOrFile) {
+      if (asking) return;
+      asking = true;
+      clearError('askError');
+      stopPlayback();
+      updateAskControls();
+      const typed = typeof textOrFile === 'string';
+      const you = addQuestion(typed ? textOrFile : '🎤 …');
+      const thinking = addThinking(typed ? 'Looking for the answer…' : 'Listening to your recording…');
+      current = new AbortController();
+      busy((typed ? 'Finding the answer…' : 'Whisper is listening, then finding the answer…')
+           + (['es', 'ht'].includes(replyMode()) ? ' The first Spanish or Creole answer also loads the translation model.' : ''), true);
+      try {
+        const reply = replyMode();
+        const data = typed ? await api('/phone/ask', { json:{ text:textOrFile, reply } }) : await api('/phone/ask', { form:audioForm(textOrFile, { reply }) });
+        if (!typed) {
+          you.textContent = data.question;
+          if (data.spoken_language !== 'en') you.append(el('small', '', `${data.spoken_language_name} · in English: ${data.english}`));
+        }
+        fillAnswer(thinking, data);
+        idle();
+        await speakAnswer(data);
+      } catch (error) {
+        thinking.remove();
+        if (!typed && you.textContent === '🎤 …') you.remove();
+        if (error.message !== 'Stopped.') showError('askError', error);
+      } finally {
+        asking = false; current = null; idle(); updateAskControls();
+      }
+    }
+
+    function updateAskControls() {
+      const empty = !$('askInput').value.trim();
+      $('sendButton').hidden = empty;
+      $('askMic').hidden = !empty && !recording;
+      $('askInput').disabled = asking;
+      $('sendButton').disabled = asking;
+      $('askMic').disabled = asking && !recording;
+      document.querySelectorAll('[data-ask]').forEach(b => { b.disabled = asking; });
+    }
+
+    $('askForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const text = $('askInput').value.trim();
+      if (!text) return;
+      $('askInput').value = '';
+      $('askInput').blur();
+      ask(text);
+    });
+    $('askInput').addEventListener('input', updateAskControls);
+    document.querySelectorAll('[data-ask]').forEach(b => b.addEventListener('click', () => ask(b.dataset.ask)));
+    $('askMic').addEventListener('click', async () => {
+      clearError('askError');
+      try {
+        const file = await toggleRecord($('askMic'), null, '');
+        if (file) ask(file);
+      } catch (error) { showError('askError', error); }
+      updateAskControls();
+    });
+
+    // ------------------------------------------------------------ Translate: into English
+    function resultCard(rows, actions) {
+      const card = el('div', 'card result');
+      for (const [label, text, big] of rows) { card.append(el('div', 'label', label)); card.append(el('div', big ? 'big' : '', text)); }
+      if (actions?.length) { const row = el('div', 'row'); actions.forEach(a => row.append(a)); card.append(row); }
+      return card;
+    }
+    function button(text, onClick) { const b = el('button', 'small play', text); b.addEventListener('click', onClick); return b; }
+
+    let translating = false;
+    $('inMic').addEventListener('click', async () => {
+      if (translating && !recording) return;
+      clearError('inError');
+      try {
+        const file = await toggleRecord($('inMic'), $('inMicLabel'), 'Tap and speak');
+        if (!file) return;
+        translating = true;
+        current = new AbortController();
+        busy('Whisper is listening and translating…', true);
+        const data = await api('/phone/to_english', { form:audioForm(file) });
+        idle();
+        const rows = [[`Heard · ${data.language_name}`, data.heard], ['English', data.english, true]];
+        if (data.already_english) rows.splice(1, 1, ['English', 'It was already English.']);
+        $('inResults').prepend(resultCard(rows, [button('▶ Play English', () => speakEnglish(data.english).catch(e => showError('inError', e)))]));
+        await speakEnglish(data.english);
+      } catch (error) {
+        if (error.message !== 'Stopped.') showError('inError', error);
+      } finally { translating = false; current = null; idle(); }
+    });
+
+    // ------------------------------------------------------------ Translate: out of English
+    let target = store.get('skyTarget', 'es');
+    function setTarget(lang) {
+      target = lang; store.set('skyTarget', lang);
+      document.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    }
+    document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => setTarget(b.dataset.lang)));
+    setTarget(target);
+
+    async function translateOut(textOrFile) {
+      if (translating) return;
+      translating = true;
+      clearError('outError');
+      stopPlayback();
+      $('outButton').disabled = true;
+      current = new AbortController();
+      busy('Translating… the first one loads NLLB (about half a minute; the very first time it also downloads it).', true);
+      try {
+        const typed = typeof textOrFile === 'string';
+        const data = typed ? await api('/phone/from_english', { json:{ text:textOrFile, target } })
+                           : await api('/phone/from_english', { form:audioForm(textOrFile, { target }) });
+        idle();
+        const rows = [];
+        if (data.spoken && data.spoken.language !== 'en') rows.push([`Heard · ${data.spoken.language_name}`, data.spoken.heard]);
+        rows.push(['English', data.english]);
+        rows.push([data.target_name, data.translation, true]);
+        const card = resultCard(rows, [button(`▶ Play ${data.target_name}`, () => speakTranslation(data.translation, data.target).catch(e => showError('outError', e)))]);
+        card.append(el('div', 'meta', `${data.seconds.toFixed(1)} s${data.loaded_now ? ' (included loading the model)' : ''}`));
+        $('outResults').prepend(card);
+        if (typed) $('outText').value = '';
+        await speakTranslation(data.translation, data.target);
+      } catch (error) {
+        if (error.message !== 'Stopped.') showError('outError', error);
+      } finally { translating = false; current = null; idle(); $('outButton').disabled = false; }
+    }
+    $('outForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const text = $('outText').value.trim();
+      if (text) translateOut(text);
+    });
+    $('outMic').addEventListener('click', async () => {
+      if (translating && !recording) return;
+      clearError('outError');
+      try {
+        const file = await toggleRecord($('outMic'), $('outMicLabel'), 'Tap and speak English');
+        if (file) translateOut(file);
+      } catch (error) { showError('outError', error); }
+    });
+
+    function setDirection(out) {
+      $('dirIn').setAttribute('aria-selected', String(!out));
+      $('dirOut').setAttribute('aria-selected', String(out));
+      $('inPane').hidden = out; $('outPane').hidden = !out;
+      store.set('skyDirection', out ? 'out' : 'in');
+    }
+    $('dirIn').addEventListener('click', () => setDirection(false));
+    $('dirOut').addEventListener('click', () => setDirection(true));
+    setDirection(store.get('skyDirection', 'in') === 'out');
+
+    // ------------------------------------------------------------ tabs
+    function showTab(name) {
+      if (recording) recording.recorder.stop();
+      document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.target === name)));
+      document.querySelectorAll('.panel').forEach(p => { p.hidden = p.dataset.tab !== name; });
+      $('composer').hidden = name !== 'ask';
+      store.set('skyTab', name);
+      window.scrollTo(0, 0);
+    }
+    document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.target)));
+    showTab(store.get('skyTab', 'ask') === 'translate' ? 'translate' : 'ask');
+
+    $('stopButton').addEventListener('click', () => { current?.abort(); stopPlayback(); idle(); });
+
+    // ------------------------------------------------------------ settings
+    document.querySelectorAll('input[name="reply"]').forEach(r => {
+      r.checked = r.value === replyMode();
+      r.addEventListener('change', () => { if (r.checked) store.set('skyReply', r.value); });
+    });
+    document.querySelectorAll('input[name="voice"]').forEach(r => {
+      r.checked = r.value === voiceMode();
+      r.addEventListener('change', () => { if (r.checked) store.set('skyVoice', r.value); });
+    });
+    $('settingsButton').addEventListener('click', () => $('settings').showModal());
+    $('closeSettings').addEventListener('click', () => $('settings').close());
+    $('unloadButton').addEventListener('click', async () => {
+      try { await api('/phone/unload', { json:{} }); $('unloadButton').textContent = 'Translation memory freed'; }
+      catch (error) { $('unloadButton').textContent = error.message; }
+    });
+
+    // ------------------------------------------------------------ server status
+    async function refreshStatus() {
+      const list = $('statusList');
+      const rows = [];
+      let state = 'ok';
+      try {
+        const s = await api('/phone/status', { timeout:15000 });
+        const web = s.website;
+        rows.push(['Server', 'Running']);
+        rows.push(['FAQ', 'Ready']);
+        rows.push(['Whisper', `${s.whisper.model}, ${s.whisper.loaded ? 'loaded' : 'loads with the first recording'}`]);
+        rows.push(['Sky voice (F5-TTS)', s.tts === 'offline' ? 'Offline: start the TTS server' : s.tts]);
+        rows.push(['MDC website', web.state === 'ready' ? `${web.pages} pages, ${web.chunks} chunks, crawled ${web.crawled}` : `${web.state}${web.error ? ': ' + web.error : ''}`]);
+        rows.push(['Ollama', s.ollama === 'ready' ? `${web.ollama_model} ready` : s.ollama === 'model missing' ? `run: ollama pull ${web.ollama_model}` : 'Offline: start Ollama']);
+        rows.push(['Translation', `${s.translate.translation}${s.translate.voices.length ? '; voices: ' + s.translate.voices.join(', ') : ''}`]);
+        if (s.tts === 'offline' || web.state !== 'ready' || s.ollama !== 'ready') state = 'warn';
+        $('subtitle').textContent = web.state === 'ready' ? 'FAQ + MDC website' : 'Miami Dade College virtual concierge';
+      } catch (error) {
+        rows.push(['Server', error.message]);
+        state = 'down';
+      }
+      $('dot').dataset.state = state;
+      list.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
+    }
+    $('statusButton').addEventListener('click', () => { refreshStatus(); $('statusSheet').showModal(); });
+    $('refreshStatus').addEventListener('click', refreshStatus);
+    $('closeStatus').addEventListener('click', () => $('statusSheet').close());
+    for (const d of [$('settings'), $('statusSheet')]) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    refreshStatus();
+    setInterval(() => { if (!document.hidden) refreshStatus(); }, 60000);
+
+    // ------------------------------------------------------------ install
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    let installEvent = null;
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault(); installEvent = e;
+      $('installText').textContent = 'Add Sky to your home screen.';
+      $('installButton').hidden = false; $('installHint').hidden = false;
+    });
+    $('installButton').addEventListener('click', async () => { if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice; $('installHint').hidden = true; });
+    if (!standalone && /iphone|ipad/i.test(navigator.userAgent)) {
+      $('installText').textContent = 'To install: tap Share, then “Add to Home Screen”.';
+      $('installHint').hidden = false;
+    }
+    if (!micSupported) {
+      $('askMic').title = 'The microphone needs the https tunnel address.';
+    }
+    if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    updateAskControls();
+  </script>
+</body>
+</html>

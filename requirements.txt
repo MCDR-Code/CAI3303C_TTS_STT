@@ -8,3 +8,8 @@ openai-whisper
 sounddevice
 imageio-ffmpeg     # provides ffmpeg if it is not installed (Whisper needs it to read recordings)
 sentence-transformers   # matching by meaning (embeddings); the model downloads on first use (about 470 MB)
+# Phone app (Setup-Phone.ps1)
+faiss-cpu          # reads the Assignment 1 website index
+transformers       # NLLB translation and the Spanish / Haitian Creole voices (usually already installed)
+sentencepiece      # the NLLB tokenizer
+qrcode[pil]        # QR code of the phone link

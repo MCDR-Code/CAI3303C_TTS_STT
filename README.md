@@ -176,6 +176,44 @@ $env:SKY_HOST = "0.0.0.0"
 
 Then open `http://<this computer's IP>:5001` on the other device (`ipconfig` shows the IP). From outside the building you would also need a port forward on the router to port 5001. The demo has no password, so only open it for the time you need it. The Record button does not work this way; use the tunnel above for that.
 
+## Phone app (Ask Sky + Translate)
+
+An installable web app (PWA) for the phone, served by this same Sky server at `/app`. The phone only shows the page, records and plays audio; Whisper, the FAQ, the website search, Ollama, F5-TTS and translation all run on the computer, so the phone loads nothing heavy.
+
+**Ask Sky.** Type or tap the microphone. Questions about Sky go to the FAQ, exactly as on the desktop page. If the FAQ has no answer, Sky searches the MDC website (the Assignment 1 crawl of mdc.edu: FAISS index, all-MiniLM-L6-v2, top 5 chunks) and `qwen2.5:3b` in Ollama writes a short answer only from those pages. The source pages are listed under the answer. If the best page scores below `SKY_WEB_MIN_SCORE`, Sky says it doesn't know without asking Ollama. Spoken questions in other languages are translated to English by Whisper for matching. Sky answers in the language the question was spoken in when that is Spanish or Haitian Creole (the FAQ's written Spanish answers, otherwise an NLLB translation, read by that language's MMS voice), and in English otherwise. **Settings → Sky answers in** can also fix the answer language, including for typed questions. If the translation fails, the answer comes in English with a note.
+
+**Translate.**
+- *Into English*: speak any language; Whisper writes down what was said and translates it (the same Whisper model, no new models). Sky reads the English with F5-TTS.
+- *Out of English*: type or say English, pick Español or Kreyòl ayisyen. NLLB-200 (distilled 600M) translates it and an MMS-TTS voice reads it. These models load the first time the tab needs them (about half a minute) and unload after 10 idle minutes, so the 8 GB graphics card stays free for Whisper, F5-TTS and Ollama. NLLB goes on the graphics card only if at least 2 GB is free, otherwise on the processor; the voices run on the processor.
+
+### Set up (once)
+
+1. Assignment 1 must be on disk: `03_Development_Environment\source_code\Website_Chatbot\website_rag\index` (`website.index` and `chunks.pkl`). In another folder layout, set `SKY_WEBSITE_INDEX` to that `index` folder. The text comes from `chunks.pkl`; the old paths in `documents.json` are not used.
+2. Install Ollama (https://ollama.com/download).
+3. Run `.\Setup-Phone.ps1`. It installs `faiss-cpu`, `transformers`, `sentencepiece` and `qrcode`, downloads the website search model, checks the index, pulls `qwen2.5:3b`, and downloads NLLB and the two voices (about 2.8 GB; `-SkipTranslation` leaves that for the first use).
+
+### Start it
+
+```powershell
+.\Start-Phone.ps1
+```
+
+It starts the TTS server and Ollama if needed, the Sky server in its own window, then the Cloudflare tunnel (`G:\Tools\cloudflared.exe`; another location: `-Cloudflared <path>`). It prints a link like `https://some-words.trycloudflare.com/app?key=...`, copies it to the clipboard and opens a QR code. Open it on the phone, then add it to the home screen (Android Chrome: menu, then **Install app**; iPhone Safari: **Share**, then **Add to Home Screen**). Press Enter in that window to close the tunnel.
+
+- **Access key.** The tunnel address is public while it runs, so the server only answers tunnel visitors who have the key in the link (it is then kept in a cookie). The key is stored in `.phone_key`, which is not uploaded. On this computer, `http://localhost:5001/app` needs no key. Delete `.phone_key` to make a new key.
+- **The quick tunnel address changes every start**, and a home-screen app belongs to one address. After each start, open the new link (or QR code) and add it to the home screen again. A named Cloudflare tunnel (free account plus a domain) would give a fixed address.
+- The status dot in the app's header shows what is ready: Whisper, F5-TTS, the website index, Ollama, and whether the translation models are loaded. **Settings** picks the voice: Sky's voices, the phone's own voice (instant, but not the model), or none, and can free the translation memory right away.
+- `.\Start-Phone.ps1 -Fp32` runs Whisper in fp32 on the graphics card, if `check_whisper.py` shows fp16 mishears on this card.
+
+### Tune the "I don't know" score
+
+```powershell
+& "..\..\TTS\.venv\Scripts\python.exe" check_website.py
+& "..\..\TTS\.venv\Scripts\python.exe" check_website.py "How do I get a parking permit?"
+```
+
+The first prints the best search score for questions the website should answer and questions it should not, and suggests a threshold between them. Set it with `$env:SKY_WEB_MIN_SCORE = "0.45"` before `Start-Phone.ps1`. The second runs one question all the way through Ollama.
+
 ## Without an NVIDIA graphics card
 
 Everything works, but each new voice takes several minutes on the CPU. To keep the demo moving, save the answers once (**Save this answer's voice**) before presenting, or choose **Browser voice** and say that it is not the model.
@@ -222,6 +260,11 @@ It prints what Whisper heard, the matched FAQ question and score, and the time e
 | `eval/questions.csv` | The test questions, with the expected topic for each |
 | `faq.json` | Six FAQ topics (each with a `topic` name and several rewordings), answers in English (Spanish answers are kept for a future Spanish voice model) |
 | `index.html` | The browser page |
+| `phone_app.py`, `phone/` | The phone app: its page, icons, manifest and service worker, and its API (`/phone/...`) |
+| `website_answers.py`, `check_website.py` | MDC website answers from the Assignment 1 index + Ollama, and the threshold check |
+| `translator.py` | NLLB translation and the Spanish / Haitian Creole voices, loaded only when needed |
+| `Setup-Phone.ps1`, `Start-Phone.ps1` | Phone app setup, and start with the Cloudflare tunnel |
+| `check_whisper.py` | Compares Whisper fp16 and fp32 on the graphics card |
 | `Setup-Demo.ps1`, `Start-Demo.ps1`, `Run-CLI.ps1`, `_tts_env.ps1` | Windows scripts |
 | `tests/` | Automated checks (no models needed) |
 | `docs/` | Classroom demo guide, credits, screenshot |
@@ -237,10 +280,18 @@ It prints what Whisper heard, the matched FAQ question and score, and the time e
 | `SKY_MATCHER` | `tfidf` | Which method answers: `tfidf` (exact words) or `embedding` (meaning). `Start-Demo.ps1 -Matcher embedding` sets it |
 | `SKY_EMBED_THRESHOLD` | `0.6` | Below this embedding score, Sky says it doesn't know. Use the value the evaluation recommends |
 | `SKY_EMBED_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | The embedding model |
+| `WHISPER_FP16` | `auto` | `0` runs Whisper in fp32 on the graphics card (`Start-Phone.ps1 -Fp32`) |
+| `SKY_ACCESS_KEY` | (none) | Key tunnel visitors need. `Start-Phone.ps1` sets it from `.phone_key` |
+| `SKY_WEBSITE_INDEX` | `..\..\..\03_Development_Environment\source_code\Website_Chatbot\website_rag\index` | The Assignment 1 index folder |
+| `SKY_WEB_MIN_SCORE` | `0.40` | Below this website search score, Sky says it doesn't know. `check_website.py` suggests a value |
+| `SKY_OLLAMA_MODEL` | `qwen2.5:3b` | Ollama model for website answers |
+| `SKY_OLLAMA_KEEP_ALIVE` | `10m` | How long Ollama keeps the model in memory after a question |
+| `SKY_NLLB_DEVICE` | `auto` | `cpu` or `cuda` to force where NLLB runs |
+| `SKY_TRANSLATE_IDLE_MINUTES` | `10` | Unload NLLB and the voices after this many idle minutes |
 | `SKY_TTS_ROOT` | `..\CAI3303C_F5-TTS`, or `..\..\TTS` | Location of the TTS project folder |
 
 ## Scope
 
-Six FAQ topics; matching uses TF-IDF (threshold 0.5) or embeddings (threshold 0.6 until the evaluation suggests another value). Spoken non-English questions are translated to English by Whisper for matching, and all answers are in English for now, because the F5-TTS base model was trained on English and Chinese speech only. This is a school prototype, not an official Miami Dade College service, and the FAQ answers are presentation content.
+Six FAQ topics; matching uses TF-IDF (threshold 0.5) or embeddings (threshold 0.6 until the evaluation suggests another value). Spoken non-English questions are translated to English by Whisper for matching. On the desktop page all answers are in English, because the F5-TTS base model was trained on English and Chinese speech only; the phone app also answers in Spanish and Haitian Creole with NLLB and the MMS voices. This is a school prototype, not an official Miami Dade College service, and the FAQ answers are presentation content.
 
 See [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) for credits and licenses.

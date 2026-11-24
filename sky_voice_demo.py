@@ -63,6 +63,9 @@ EMBED_MODEL = os.getenv("SKY_EMBED_MODEL", "sentence-transformers/paraphrase-mul
 # Embedding scores run higher than TF-IDF scores, so they need their own threshold.
 # evaluate.py reports the best value for our test questions; change it with SKY_EMBED_THRESHOLD.
 EMBED_THRESHOLD = float(os.getenv("SKY_EMBED_THRESHOLD", "0.6"))
+# Whisper precision on the graphics card: "auto" uses half precision (fp16), "0" forces fp32.
+# check_whisper.py shows whether fp16 gives the wrong words on this card.
+WHISPER_FP16 = os.getenv("WHISPER_FP16", "auto").strip().lower()
 # The demo has no real handoff, so the fallback only points the person to staff.
 FALLBACK_EN = "Sorry, I don't have that answer yet. Please ask a college staff member."
 FALLBACK_ES = "Lo siento, todavía no tengo esa respuesta. Por favor, consulte con una persona del colegio."
@@ -122,7 +125,9 @@ def speech_to_text(model, audio):
     if isinstance(audio, str):
         ensure_ffmpeg()          # reading a recording file needs ffmpeg
     # Half precision (fp16) is faster on an NVIDIA graphics card; the CPU needs fp32.
-    fp16 = getattr(getattr(model, "device", None), "type", "cpu") == "cuda"
+    # WHISPER_FP16=0 turns it off if check_whisper.py shows fp16 mishears on this card.
+    fp16 = getattr(getattr(model, "device", None), "type", "cpu") == "cuda" \
+        and WHISPER_FP16 not in ("0", "false", "no", "off", "fp32")
     result = model.transcribe(audio, fp16=fp16)
     text = result["text"].strip()
     lang = result.get("language", "en")

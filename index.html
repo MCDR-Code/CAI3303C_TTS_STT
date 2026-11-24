@@ -133,6 +133,10 @@
     .question-row { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
     .speak-q { font-size:12px; padding:3px 10px; border-radius:20px; background:#edf5fc; border-color:#c9def0; color:var(--blue); }
     .voice-actions .stop { background:#fff0f1; border-color:#e2a7ac; color:var(--red); }
+    /* Lines that separate the question and the answer */
+    #result .question-row { border-top:1px solid var(--line); margin-top:18px; padding-top:12px; }
+    #result .question-row .question { margin-top:0; }
+    #result .answer-text { border-top:1px solid var(--line); padding-top:14px; }
   </style>
 </head>
 <body>

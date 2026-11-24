@@ -6,8 +6,8 @@
       "Tell me about Sky",
       "What is the virtual concierge?"
     ],
-    "answer_en": "I am Sky, Miami Dade College's virtual concierge. I can understand many spoken languages, but typed questions only in English. Right now, I answer in English.",
-    "answer_es": "Soy Sky, la conserje virtual de Miami Dade College. Entiendo muchos idiomas hablados, pero las preguntas escritas solo en inglés. Contesto en inglés o en español."
+    "answer_en": "I am Sky, Miami Dade College's virtual concierge. I can understand many spoken languages, but typed questions only in English. In the Sky app, I answer in English, Spanish or Haitian Creole.",
+    "answer_es": "Soy Sky, la conserje virtual de Miami Dade College. Entiendo muchos idiomas hablados, pero las preguntas escritas solo en inglés. En la aplicación de Sky, contesto en inglés, español o criollo haitiano."
   },
   {
     "topic": "languages",
@@ -20,8 +20,8 @@
       "Can you speak other languages?",
       "What languages do you know?"
     ],
-    "answer_en": "When you speak to me, I can understand many languages, including English, Spanish and Haitian Creole. Right now, I answer in English. If you type, please type in English.",
-    "answer_es": "Cuando usted me habla, entiendo muchos idiomas, incluyendo inglés, español y criollo haitiano. Contesto en inglés o en español, y por ahora mi voz funciona mejor en inglés. Si escribe su pregunta, por favor escríbala en inglés."
+    "answer_en": "When you speak to me, I can understand many languages, including English, Spanish and Haitian Creole. In the Sky app, I answer in Spanish or Haitian Creole when you speak to me in those languages, and in English otherwise. If you type, please type in English.",
+    "answer_es": "Cuando usted me habla, entiendo muchos idiomas, incluyendo inglés, español y criollo haitiano. En la aplicación de Sky, contesto en español o en criollo haitiano si me habla en esos idiomas, y en inglés en los demás casos. Si escribe su pregunta, por favor escríbala en inglés."
   },
   {
     "topic": "listening",
