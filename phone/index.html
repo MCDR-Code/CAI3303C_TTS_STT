@@ -139,8 +139,10 @@
     <!-- ================= Ask Sky ================= -->
     <section class="panel" data-tab="ask" id="askPanel">
       <div id="askIntro">
+        <div id="askHeading">
         <h2>Ask Sky</h2>
         <p class="lead">Talk or type. Sky answers from its FAQ, or from the MDC website when the FAQ doesn't cover it. Speak Spanish or Haitian Creole and Sky answers in that language.</p>
+        </div>
         <div class="chips">
           <button class="chip" data-ask="What is Sky?">What is Sky?</button>
           <button class="chip" data-ask="What languages can you speak?">What languages can you speak?</button>
@@ -449,7 +451,7 @@
     function el(tag, className, text) { const e = document.createElement(tag); if (className) e.className = className; if (text != null) e.textContent = text; return e; }
 
     function addQuestion(text, note) {
-      $('askIntro').hidden = true;
+      $('askHeading').hidden = true;   // keep the question buttons; hide only the heading and description
       const bubble = el('div', 'you', text);
       if (note) bubble.append(el('small', '', note));
       $('thread').append(bubble);
