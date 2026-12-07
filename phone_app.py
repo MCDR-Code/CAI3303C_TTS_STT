@@ -162,21 +162,53 @@ def handle_problems(view):
 
 
 # ------------------------------------------------------------------ Ask Sky
-def ask_sky(question, english, heard):
-    """FAQ first; questions the FAQ can't answer go to the MDC website search + Ollama."""
+def ask_sky(question, english, heard, reply=None):
+    """FAQ first; questions the FAQ can't answer go to the MDC website search + Ollama.
+
+    The FAQ can answer back in Spanish (we wrote those answers ourselves) or, through NLLB,
+    any other language Sky supports (translator.LANGUAGES) — pass reply to ask for a specific
+    language instead of the one Whisper heard. Website answers are generated fresh by Ollama
+    from the crawled pages and always come back in English; we do not translate those yet.
+    """
     started = time.monotonic()
-    faq = hooks["answer_question"](question, english, heard)
+    target_lang = reply if reply else (heard if heard in LANGUAGES else "en")
+    faq_answer_lang = "es" if target_lang == "es" else "en"
+    faq = hooks["answer_question"](question, english, heard, answer_lang=faq_answer_lang)
     result = {"question": question, "english": english, "spoken_language": heard,
               "spoken_language_name": language_name(heard),
               "faq": {"matched": faq["matched"], "score": faq["score"], "threshold": faq["threshold"],
                       "matcher": faq["matcher_label"]}}
+
+    answer_language, translated_by, translation_error, answer_english = "en", None, None, None
+
     if not faq["fallback"]:
-        result.update(source="faq", answer=faq["answer"], topic=faq.get("topic"), sources=[])
+        result.update(source="faq", topic=faq.get("topic"), sources=[])
+        answer_text = faq["answer"]
+        if target_lang == "es" and faq_answer_lang == "es":
+            answer_language, translated_by = "es", "FAQ (written in Spanish)"
+        elif target_lang in LANGUAGES:
+            answer_english = answer_text   # faq_answer_lang was "en" here, so this is the English FAQ answer
+            try:
+                answer_text = translator.translate(answer_english, target_lang)
+                answer_language, translated_by = target_lang, "NLLB"
+            except Exception as error:
+                translation_error = str(error)[:300]
+                answer_text, answer_language = answer_english, "en"
+        result["answer"] = answer_text
     else:
         web = website.answer(english)
         # Pages are shown when they back the answer (or Ollama was offline), not when nothing matched.
         result.update(source="website" if web["found"] else "none", answer=web["answer"],
                       sources=web["sources"] if web["answer"] != DONT_KNOW else [], website=web)
+
+    result["answer_language"] = answer_language
+    result["answer_language_name"] = language_name(answer_language)
+    if translated_by:
+        result["translated_by"] = translated_by
+    if translation_error:
+        result["translation_error"] = translation_error
+    if answer_english is not None:
+        result["answer_english"] = answer_english
     result["answer_seconds"] = round(time.monotonic() - started, 3)
     return result
 
@@ -185,7 +217,12 @@ def ask_sky(question, english, heard):
 @handle_problems
 def ask():
     question, heard, english, transcribe_seconds = heard_from_request()
-    result = ask_sky(question, english, heard)
+    reply = field("reply") or None
+    if reply == "auto":
+        reply = None   # the Settings page's default: use whatever language was heard
+    elif reply and reply != "en" and reply not in LANGUAGES:
+        raise hooks["problem"]("Choose English, Spanish (es), or Haitian Creole (ht) to reply in.")
+    result = ask_sky(question, english, heard, reply=reply)
     result["transcribe_seconds"] = transcribe_seconds
     return jsonify(result)
 

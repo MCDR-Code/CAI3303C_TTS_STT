@@ -37,7 +37,9 @@ class SkyDemoTests(unittest.TestCase):
         self.assertEqual(response.json["language"], "en")
         self.assertIn("I am Sky", response.json["answer"])
 
-    def test_spoken_spanish_gets_english_answer(self):
+    def test_spoken_spanish_gets_spanish_faq_answer(self):
+        # The FAQ has Spanish answers we wrote ourselves; a Spanish question matching
+        # the FAQ should get that Spanish answer back, not the English one.
         heard = ("¿Reconoces mi voz?", "es", "Do you recognize my voice?")
         with patch.dict(sys.modules, {"whisper": MagicMock()}), \
              patch.object(app, "speech_to_text", return_value=heard), \
@@ -47,8 +49,23 @@ class SkyDemoTests(unittest.TestCase):
                                         content_type="multipart/form-data")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["spoken_language"], "es")
+        self.assertEqual(response.json["language"], "es")
+        self.assertIn("Whisper", response.json["answer"])
+        self.assertIn("convierte su voz en texto", response.json["answer"])
+
+    def test_spoken_other_language_still_gets_english_answer(self):
+        # A language the FAQ has no prepared answer for (or a website answer, which is
+        # never translated) falls back to English rather than failing.
+        heard = ("Est-ce que tu me reconnais?", "fr", "Do you recognize me?")
+        with patch.dict(sys.modules, {"whisper": MagicMock()}), \
+             patch.object(app, "speech_to_text", return_value=heard), \
+             patch.object(app, "whisper_model", MagicMock()):
+            data = {"file": (io.BytesIO(b"fake audio"), "q.wav")}
+            response = self.client.post("/demo/transcribe", data=data,
+                                        content_type="multipart/form-data")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["spoken_language"], "fr")
         self.assertEqual(response.json["language"], "en")
-        self.assertIn("A speech to text model called Whisper", response.json["answer"])
 
     def test_missing_ffmpeg_gives_clear_message(self):
         with patch.dict(sys.modules, {"whisper": MagicMock()}), \

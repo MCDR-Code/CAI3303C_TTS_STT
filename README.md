@@ -180,7 +180,7 @@ Then open `http://<this computer's IP>:5001` on the other device (`ipconfig` sho
 
 An installable web app (PWA) for the phone, served by this same Sky server at `/app`. The phone only shows the page, records and plays audio; Whisper, the FAQ, the website search, Ollama, F5-TTS and translation all run on the computer, so the phone loads nothing heavy.
 
-**Ask Sky.** Type or tap the microphone. Questions about Sky go to the FAQ, exactly as on the desktop page. If the FAQ has no answer, Sky searches the MDC website (the Assignment 1 crawl of mdc.edu: FAISS index, all-MiniLM-L6-v2, top 5 chunks) and `qwen2.5:3b` in Ollama writes a short answer only from those pages. The source pages are listed under the answer. If the best page scores below `SKY_WEB_MIN_SCORE`, Sky says it doesn't know without asking Ollama. Spoken questions in other languages are translated to English by Whisper for matching. Sky answers in the language the question was spoken in when that is Spanish or Haitian Creole (the FAQ's written Spanish answers, otherwise an NLLB translation, read by that language's MMS voice), and in English otherwise. **Settings → Sky answers in** can also fix the answer language, including for typed questions. If the translation fails, the answer comes in English with a note.
+**Ask Sky.** Type or tap the microphone. Questions about Sky go to the FAQ, exactly as on the desktop page. If the FAQ has no answer, Sky searches the MDC website (the Assignment 1 crawl of mdc.edu: FAISS index, all-MiniLM-L6-v2, top 5 chunks) and `qwen2.5:3b` in Ollama writes a short answer only from those pages. The source pages are listed under the answer. If the best page scores below `SKY_WEB_MIN_SCORE`, Sky says it doesn't know without asking Ollama. Spoken questions in other languages are translated to English by Whisper for matching. **FAQ answers** come back in the language the question was spoken in when that is Spanish or Haitian Creole (the FAQ's written Spanish answers, otherwise an NLLB translation, read by that language's MMS voice), and in English otherwise. **Settings → Sky answers in** can also fix the FAQ answer language, including for typed questions, and if the translation fails the answer comes back in English with a note. **Website answers** are generated fresh by Ollama from the crawled pages and always come back in English for now; translating those is not wired up yet (see Scope below).
 
 **Translate.**
 - *Into English*: speak any language; Whisper writes down what was said and translates it (the same Whisper model, no new models). Sky reads the English with F5-TTS.
@@ -188,7 +188,12 @@ An installable web app (PWA) for the phone, served by this same Sky server at `/
 
 ### Set up (once)
 
-1. Assignment 1 must be on disk: `03_Development_Environment\source_code\Website_Chatbot\website_rag\index` (`website.index` and `chunks.pkl`). In another folder layout, set `SKY_WEBSITE_INDEX` to that `index` folder. The text comes from `chunks.pkl`; the old paths in `documents.json` are not used.
+1. Sky needs a crawled copy of mdc.edu (`website.index` and `chunks.pkl`). Three ways to get it, checked in this order by `website_answers.py`:
+   - **Just this repository** (e.g. the instructor running it standalone): run the crawler bundled in `website_crawler/` (see **Crawling the MDC website** below). It writes to `website_crawler\website_rag\index`, which Sky finds automatically.
+   - **The full course folder layout**: reuse Assignment 1's crawl at `03_Development_Environment\source_code\Website_Chatbot\website_rag\index`, so the crawler does not need to run again.
+   - **Anywhere else**: set `SKY_WEBSITE_INDEX` to wherever that `index` folder is.
+
+   The text comes from `chunks.pkl`; the old paths in `documents.json` are not used.
 2. Install Ollama (https://ollama.com/download).
 3. Run `.\Setup-Phone.ps1`. It installs `faiss-cpu`, `transformers`, `sentencepiece` and `qrcode`, downloads the website search model, checks the index, pulls `qwen2.5:3b`, and downloads NLLB and the two voices (about 2.8 GB; `-SkipTranslation` leaves that for the first use).
 
@@ -213,6 +218,30 @@ It starts the TTS server and Ollama if needed, the Sky server in its own window,
 ```
 
 The first prints the best search score for questions the website should answer and questions it should not, and suggests a threshold between them. Set it with `$env:SKY_WEB_MIN_SCORE = "0.45"` before `Start-Phone.ps1`. The second runs one question all the way through Ollama.
+
+## Crawling the MDC website
+
+`website_crawler/website_chatbot.py` is a copy of our Assignment 1 crawler, included here so this
+repository is self-contained: anyone who clones just `TTS_STT` (the instructor, for example) can
+build the website data Sky needs without also having our course folder's Assignment 1 project.
+
+```powershell
+cd website_crawler
+python website_chatbot.py
+```
+
+The first run installs its own Python packages if missing, downloads and reads pages from
+`mdc.edu` (up to 1000 pages, half a second apart, so this can take a few minutes), and builds a
+local search index under `website_crawler\website_rag\` (raw pages, extracted text, and the
+FAISS index `website_answers.py` reads). It then opens an interactive question prompt; type
+`quit` once it finishes to exit, you do not need to ask it anything. **Restart the Sky server
+afterward** -- `website_answers.py` loads the index once when the server starts and does not
+re-check it, so a fresh crawl only takes effect on the next start.
+
+To re-crawl later (the data is a dated snapshot, not live), open `website_chatbot.py` and set
+`DOWNLOAD_EVERYTHING_AGAIN = True` and `RUN_INTERACTIVE_ONLY = False` near the top, run it again,
+then set `DOWNLOAD_EVERYTHING_AGAIN` back to `False` so a later run does not wipe and redo it by
+accident.
 
 ## Without an NVIDIA graphics card
 
@@ -265,6 +294,7 @@ It prints what Whisper heard, the matched FAQ question and score, and the time e
 | `translator.py` | NLLB translation and the Spanish / Haitian Creole voices, loaded only when needed |
 | `Setup-Phone.ps1`, `Start-Phone.ps1` | Phone app setup, and start with the Cloudflare tunnel |
 | `check_whisper.py` | Compares Whisper fp16 and fp32 on the graphics card |
+| `website_crawler/` | Self-contained copy of the Assignment 1 crawler, so this repository alone can build the website data Sky needs (see **Crawling the MDC website**) |
 | `Setup-Demo.ps1`, `Start-Demo.ps1`, `Run-CLI.ps1`, `_tts_env.ps1` | Windows scripts |
 | `tests/` | Automated checks (no models needed) |
 | `docs/` | Classroom demo guide, credits, screenshot |
@@ -292,6 +322,6 @@ It prints what Whisper heard, the matched FAQ question and score, and the time e
 
 ## Scope
 
-Six FAQ topics; matching uses TF-IDF (threshold 0.5) or embeddings (threshold 0.6 until the evaluation suggests another value). Spoken non-English questions are translated to English by Whisper for matching. On the desktop page all answers are in English, because the F5-TTS base model was trained on English and Chinese speech only; the phone app also answers in Spanish and Haitian Creole with NLLB and the MMS voices. This is a school prototype, not an official Miami Dade College service, and the FAQ answers are presentation content.
+Six FAQ topics; matching uses TF-IDF (threshold 0.5) or embeddings (threshold 0.6 until the evaluation suggests another value). Spoken non-English questions are translated to English by Whisper for matching. On the desktop page all answers are in English, because the F5-TTS base model was trained on English and Chinese speech only; the phone app's FAQ answers also come back in Spanish and Haitian Creole with NLLB and the MMS voices — website answers stay in English for now, since translating those is not yet built. This is a school prototype, not an official Miami Dade College service, and the FAQ answers are presentation content.
 
 See [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) for credits and licenses.

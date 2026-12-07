@@ -121,8 +121,11 @@ def run_matcher(kind, question, english):
     return matcher.best_match(english, original=question)
 
 
-def answer_question(question, english, heard="en"):
-    """Sky answers in English only for now: the F5-TTS voice model has no Spanish training."""
+def answer_question(question, english, heard="en", answer_lang=None):
+    """FAQ answers come back in Spanish if that is the language asked for (we wrote those answers
+    ourselves); anything else stays in English here. The phone app (phone_app.ask_sky) passes its
+    own answer_lang when it wants a specific reply language instead of the one Whisper heard;
+    the desktop demo pages leave it unset and get the old heard-based behavior."""
     started = time.monotonic()
     primary = PRIMARY
     if primary == "embedding" and embedding_status["state"] == "unavailable":
@@ -130,9 +133,11 @@ def answer_question(question, english, heard="en"):
     matcher = matchers[primary]
     entry, matched, score = run_matcher(primary, question, english)
     answer_seconds = time.monotonic() - started
+    if answer_lang is None:
+        answer_lang = heard if heard == "es" else "en"
     result = {
-        "question": question, "english": english, "language": "en", "spoken_language": heard,
-        "answer": choose_answer(entry, score, "en", matcher.threshold),
+        "question": question, "english": english, "language": answer_lang, "spoken_language": heard,
+        "answer": choose_answer(entry, score, answer_lang, matcher.threshold),
         "matched": matched, "topic": entry.get("topic"), "score": round(score, 3),
         "threshold": matcher.threshold, "fallback": score < matcher.threshold,
         "matcher": primary, "matcher_label": matcher.label,

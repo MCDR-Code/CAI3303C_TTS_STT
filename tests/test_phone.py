@@ -179,17 +179,18 @@ class PhoneEndpointTests(unittest.TestCase):
              patch.object(wa.requests, "post", return_value=ollama_reply(ollama)):
             return self.client.post("/phone/ask", content_type="multipart/form-data", data=form).json, fake
 
-    def test_spoken_question_answered_in_spanish(self):
+    def test_spoken_question_answered_in_english_from_website(self):
+        # Website answers are generated fresh by Ollama from the crawled pages and are not
+        # translated yet, even when the question came in Spanish.
         heard = ("¿Dónde compro el permiso de parking?", "es", "Where do I buy the parking permit?")
         data, fake = self.spoken(heard)
         self.assertEqual(data["spoken_language_name"], "Spanish")
         self.assertEqual(data["english"], heard[2])
         self.assertEqual(data["source"], "website")
         self.assertIsNotNone(data["transcribe_seconds"])
-        self.assertEqual(data["answer_language"], "es")
-        self.assertEqual(data["answer_english"], "Online.")
-        self.assertEqual(data["answer"], "[es] Online.")
-        self.assertEqual(data["translated_by"], "NLLB")
+        self.assertEqual(data["answer_language"], "en")
+        self.assertEqual(data["answer"], "Online.")
+        fake.translate.assert_not_called()
 
     def test_spanish_faq_uses_written_spanish(self):
         data, fake = self.spoken(("¿Qué es Sky?", "es", "What is Sky?"))
@@ -219,6 +220,17 @@ class PhoneEndpointTests(unittest.TestCase):
         self.assertEqual(typed["answer_language"], "en")
         self.assertEqual(chosen["answer"], "Sky se yon konsyèj.")
         self.assertEqual(self.client.post("/phone/ask", json={"text": "Hi", "reply": "fr"}).status_code, 400)
+
+    def test_reply_auto_is_not_an_override(self):
+        # The Settings page's default radio sends reply="auto", meaning "whatever
+        # language was heard" — not a literal language code, so it must not 400.
+        heard = ("¿Qué es Sky?", "es", "What is Sky?")
+        data, fake = self.spoken(heard, reply="auto")
+        self.assertEqual(data["answer_language"], "es")
+        fake.translate.assert_not_called()
+        typed = self.client.post("/phone/ask", json={"text": "What is Sky?", "reply": "auto"})
+        self.assertEqual(typed.status_code, 200)
+        self.assertEqual(typed.json["answer_language"], "en")
 
     def test_translation_failure_still_answers_in_english(self):
         fake = MagicMock()

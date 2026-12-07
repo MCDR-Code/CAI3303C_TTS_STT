@@ -26,9 +26,20 @@ import numpy as np
 import requests
 
 HERE = Path(__file__).resolve().parent
-# Course folder layout: ...\CAI3303C_NaturalLang\01_Assignments\Class_Project\TTS_STT
-COURSE_INDEX = (HERE.parents[2] / "03_Development_Environment" / "source_code" / "Website_Chatbot"
-                / "website_rag" / "index") if len(HERE.parents) > 2 else HERE / "website_rag" / "index"
+# Three places this index can come from, checked in order:
+#   1. website_crawler/website_rag/index  -- the crawler bundled in this repo (website_crawler/),
+#      so cloning just this repo and running it is enough; no course folder layout needed.
+#   2. the course folder layout: ...\CAI3303C_NaturalLang\01_Assignments\Class_Project\TTS_STT,
+#      reusing the Assignment 1 crawl instead of crawling again.
+#   3. website_rag/index next to this file, if neither of the above applies.
+BUNDLED_CRAWLER_INDEX = HERE / "website_crawler" / "website_rag" / "index"
+if BUNDLED_CRAWLER_INDEX.is_dir():
+    COURSE_INDEX = BUNDLED_CRAWLER_INDEX
+elif len(HERE.parents) > 2:
+    COURSE_INDEX = (HERE.parents[2] / "03_Development_Environment" / "source_code" / "Website_Chatbot"
+                     / "website_rag" / "index")
+else:
+    COURSE_INDEX = HERE / "website_rag" / "index"
 INDEX_DIR = Path(os.getenv("SKY_WEBSITE_INDEX", COURSE_INDEX))
 EMBED_MODEL = "all-MiniLM-L6-v2"                 # must match the model that built the index
 EMBED_DEVICE = os.getenv("SKY_WEB_EMBED_DEVICE", "cpu")   # small model: keep the graphics card free
