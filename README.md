@@ -225,23 +225,29 @@ The first prints the best search score for questions the website should answer a
 repository is self-contained: anyone who clones just `TTS_STT` (the instructor, for example) can
 build the website data Sky needs without also having our course folder's Assignment 1 project.
 
+To build the data, open `website_chatbot.py`, set `RUN_INTERACTIVE_ONLY = False` near the top
+(batch mode), then run it:
+
 ```powershell
 cd website_crawler
 python website_chatbot.py
 ```
 
 The first run installs its own Python packages if missing, downloads and reads pages from
-`mdc.edu` (up to 1000 pages, half a second apart, so this can take a few minutes), and builds a
-local search index under `website_crawler\website_rag\` (raw pages, extracted text, and the
-FAISS index `website_answers.py` reads). It then opens an interactive question prompt; type
-`quit` once it finishes to exit, you do not need to ask it anything. **Restart the Sky server
-afterward** -- `website_answers.py` loads the index once when the server starts and does not
-re-check it, so a fresh crawl only takes effect on the next start.
+`mdc.edu` (up to `MAX_PAGES`, currently 10000, half a second apart; a full crawl of the site took
+about 75 minutes in December 2026), and builds a local search index under
+`website_crawler\website_rag\` (raw pages, extracted text, and the FAISS index
+`website_answers.py` reads). In batch mode it exits when the index is saved, without opening the
+question box. **Restart the Sky server afterward** -- `website_answers.py` loads the index once
+when the server starts and does not re-check it, so a fresh crawl only takes effect on the next
+start.
 
-To re-crawl later (the data is a dated snapshot, not live), open `website_chatbot.py` and set
-`DOWNLOAD_EVERYTHING_AGAIN = True` and `RUN_INTERACTIVE_ONLY = False` near the top, run it again,
-then set `DOWNLOAD_EVERYTHING_AGAIN` back to `False` so a later run does not wipe and redo it by
-accident.
+Set `RUN_INTERACTIVE_ONLY = True` again to use the crawler's own question box with the saved
+index; that mode never crawls or rebuilds.
+
+To re-crawl later (the data is a dated snapshot, not live), set `DOWNLOAD_EVERYTHING_AGAIN = True`
+and `RUN_INTERACTIVE_ONLY = False`, run it again, then set `DOWNLOAD_EVERYTHING_AGAIN` back to
+`False` so a later run does not wipe and redo it by accident.
 
 ## Without an NVIDIA graphics card
 

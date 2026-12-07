@@ -29,16 +29,11 @@ from urllib.parse import urldefrag, urljoin, urlparse
 # GLOBAL CONFIGURATION
 # ============================================================
 
-USE_EXISTING_LOCAL_DATA = True
-RUN_INTERACTIVE_ONLY = False
-REBUILD_WHEN_CRAWL_SETTINGS_CHANGE = True
-DOWNLOAD_EVERYTHING_AGAIN = True
-
 START_URL = "https://www.mdc.edu/"
 OLLAMA_BASE = "http://127.0.0.1:11434/api"
 MODEL = "qwen2.5:3b"
 
-MAX_PAGES = 1000
+MAX_PAGES = 10000
 CRAWL_DELAY = 0.5
 REQUEST_TIMEOUT = 60
 SHOW_CRAWL_URLS = False
@@ -47,8 +42,10 @@ SHOW_CRAWL_URLS = False
 # If saved data is missing, the program downloads and builds it.
 USE_EXISTING_LOCAL_DATA = True
 
-# Change this to True when you only want to ask questions using
-# the saved local index. This mode never crawls, downloads, or rebuilds data.
+# True:  ask questions only, using the saved local index (a question box opens
+#        for each question). This mode never crawls, downloads, or rebuilds data.
+# False: batch mode. Crawl and build the index if needed, then exit without
+#        opening the question box, so nothing is left waiting.
 RUN_INTERACTIVE_ONLY = True
 
 # When this is True, changing START_URL or MAX_PAGES causes the crawl/index
@@ -976,9 +973,8 @@ def main() -> None:
     if DOWNLOAD_EVERYTHING_AGAIN:
         clear_local_data()
 
-    ensure_ollama_ready()
-
     if RUN_INTERACTIVE_ONLY:
+        ensure_ollama_ready()
         if not saved_index_exists():
             raise RuntimeError(
                 "\nRUN_INTERACTIVE_ONLY is True, but no saved website index was found.\n\n"
@@ -1009,9 +1005,8 @@ def main() -> None:
         and not settings_changed
         and saved_index_exists()
     ):
-        index, chunks = load_vector_index()
-        embedding_model = load_embedding_model()
-        interactive_loop(index, chunks, embedding_model)
+        print("The saved website index is already up to date. Nothing to rebuild.")
+        print("Set RUN_INTERACTIVE_ONLY = True to ask questions.")
         return
 
     saved_crawl = None
@@ -1044,9 +1039,10 @@ def main() -> None:
     print(f"Created {len(chunks)} text chunks.")
 
     embedding_model = load_embedding_model()
-    index, chunks = build_vector_index(chunks, embedding_model)
+    build_vector_index(chunks, embedding_model)
 
-    interactive_loop(index, chunks, embedding_model)
+    print()
+    print("Website index built and saved. Set RUN_INTERACTIVE_ONLY = True to ask questions.")
 
 
 if __name__ == "__main__":
